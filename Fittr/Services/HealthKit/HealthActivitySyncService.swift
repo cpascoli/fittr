@@ -5,13 +5,19 @@ struct HealthSyncResult: Equatable {
     var workoutsAdded = 0
     var daysUpdated = 0
     var weighInsAdded = 0
+    var weighInsRemoved = 0
 
     var summary: String {
         var parts: [String] = []
         if workoutsAdded > 0 { parts.append("\(workoutsAdded) workout\(workoutsAdded == 1 ? "" : "s")") }
         if weighInsAdded > 0 { parts.append("\(weighInsAdded) weigh-in\(weighInsAdded == 1 ? "" : "s")") }
         if daysUpdated > 0 { parts.append("\(daysUpdated) day\(daysUpdated == 1 ? "" : "s") of activity") }
-        return parts.isEmpty ? "Up to date with Apple Health." : "Added " + parts.joined(separator: ", ") + " from Apple Health."
+        var sentences: [String] = []
+        if !parts.isEmpty { sentences.append("Added " + parts.joined(separator: ", ") + " from Apple Health.") }
+        if weighInsRemoved > 0 {
+            sentences.append("Removed \(weighInsRemoved) weigh-in\(weighInsRemoved == 1 ? "" : "s") deleted in Apple Health.")
+        }
+        return sentences.isEmpty ? "Up to date with Apple Health." : sentences.joined(separator: " ")
     }
 }
 
@@ -59,8 +65,13 @@ enum HealthActivitySyncService {
         result.daysUpdated = (try? HealthActivityImporter.upsertDailyActivity(days, in: context)) ?? 0
 
         if let profile = try? context.fetch(FetchDescriptor<UserProfile>()).first {
-            let weights = await health.bodyMassSamples(since: .distantPast)
-            result.weighInsAdded = (try? BodyWeightLog.importFromHealth(weights, profile: profile, in: context)) ?? 0
+            // The whole history, so anything imported but missing from it was
+            // deleted in Health. A failed query changes nothing.
+            if let weights = await health.bodyMassSamples(since: .distantPast),
+               let counts = try? BodyWeightLog.syncWithHealth(weights, removingMissing: true, profile: profile, in: context) {
+                result.weighInsAdded = counts.added
+                result.weighInsRemoved = counts.removed
+            }
         }
 
         settings.healthLastSyncAt = now

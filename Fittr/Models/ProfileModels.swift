@@ -55,6 +55,10 @@ final class AppSettings {
     @Attribute(.unique) var id: UUID
     var hasCompletedOnboarding: Bool
     var weightIncrementKg: Double
+    /// The heaviest dumbbell the lifter owns; 0 means no limit. Progression
+    /// stops suggesting heavier dumbbells here and adds sets and reps instead.
+    /// Defaulted so the store migrates; see `FittrSchema`.
+    var heaviestDumbbellKg: Double = 0
     var hapticsEnabled: Bool
     var restSoundEnabled: Bool
     var workoutRemindersEnabled: Bool

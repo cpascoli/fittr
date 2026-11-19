@@ -29,7 +29,7 @@ enum WorkoutReminderService {
                 start: item.scheduledStart,
                 trainable: item.template?.type.isTrainable == true && item.template?.isOptionalDay == false,
                 pending: item.status == .upcoming || item.status == .rescheduled,
-                cue: cue(for: item, sessions: sessions, planned: planned, incrementKg: increment, units: units)
+                cue: cue(for: item, sessions: sessions, planned: planned, incrementKg: increment, heaviestDumbbellKg: settings?.heaviestDumbbellKg, units: units)
             )
         }
         let upcoming = WorkoutReminderPlanner.plans(
@@ -57,6 +57,7 @@ enum WorkoutReminderService {
         sessions: [WorkoutSession],
         planned: [UUID: Double],
         incrementKg: Double,
+        heaviestDumbbellKg: Double?,
         units: UnitSystem
     ) -> String? {
         guard let template = item.template else { return nil }
@@ -85,13 +86,15 @@ enum WorkoutReminderService {
                         rir: $0.rir,
                         status: $0.status
                     )
-                }
+                },
+                equipment: exercise.equipment
             )
         }
         return SessionCueBuilder.cue(
             lifts: lifts,
             plannedWeightKg: planned,
             incrementKg: incrementKg,
+            heaviestDumbbellKg: heaviestDumbbellKg,
             formatWeight: { NumberFormatting.weight($0, units: units) }
         )?.headline
     }

@@ -6,6 +6,7 @@ struct LiftSnapshot: Equatable, Sendable {
     var targetSets: Int
     var maxReps: Int?
     var sets: [CompletedSetSummary]
+    var equipment: Equipment?
 }
 
 /// What Today, and the reminder, can say about the next session before it starts.
@@ -26,6 +27,7 @@ enum SessionCueBuilder {
         lifts: [LiftSnapshot],
         plannedWeightKg: [UUID: Double],
         incrementKg: Double,
+        heaviestDumbbellKg: Double? = nil,
         formatWeight: (Double) -> String
     ) -> SessionCue? {
         var best: (rank: Int, index: Int, cue: SessionCue)?
@@ -34,6 +36,7 @@ enum SessionCueBuilder {
                 for: lift,
                 plannedWeightKg: plannedWeightKg[lift.exerciseId],
                 incrementKg: incrementKg,
+                heaviestDumbbellKg: heaviestDumbbellKg,
                 formatWeight: formatWeight
             ) else { continue }
             if let best, (candidate.rank, index) >= (best.rank, best.index) { continue }
@@ -46,6 +49,7 @@ enum SessionCueBuilder {
         for lift: LiftSnapshot,
         plannedWeightKg: Double?,
         incrementKg: Double,
+        heaviestDumbbellKg: Double?,
         formatWeight: (Double) -> String
     ) -> (rank: Int, cue: SessionCue)? {
         if let plannedWeightKg, plannedWeightKg > 0 {
@@ -67,8 +71,13 @@ enum SessionCueBuilder {
             targetMaxReps: lift.maxReps,
             targetSets: lift.targetSets,
             completedSets: lift.sets,
-            incrementKg: incrementKg
-        ) {
+            incrementKg: incrementKg,
+            equipment: lift.equipment,
+            heaviestDumbbellKg: heaviestDumbbellKg
+        ), suggestion.kind == .addWeight {
+            // Extra sets and reps are offered in the summary and written to the
+            // template, so the next session already carries them; only a
+            // heavier load is worth announcing ahead of time.
             let reps = reps(at: suggestion.lastWeightKg, in: lift.sets)
             let last = loadPhrase(formatWeight(suggestion.lastWeightKg), reps: reps)
             let next = formatWeight(suggestion.suggestedWeightKg)

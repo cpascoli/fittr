@@ -38,6 +38,11 @@ enum BodyWeightLog {
 
     static let healthSource = "healthKit"
 
+    struct HealthSyncCounts: Equatable {
+        var added = 0
+        var removed = 0
+    }
+
     /// Adds readings from Health that are not already on record, matched by
     /// Health's own UUID so running the import again only picks up new ones.
     /// Returns how many were added.
@@ -47,7 +52,34 @@ enum BodyWeightLog {
         profile: UserProfile,
         in context: ModelContext
     ) throws -> Int {
+        try syncWithHealth(samples, removingMissing: false, profile: profile, in: context).added
+    }
+
+    /// Makes the imported weigh-ins match Health: adds new readings and, with
+    /// `removingMissing`, deletes imported ones Health no longer has, such as a
+    /// wrong reading deleted in the Health app. Pass it only when `samples` is
+    /// Health's complete history, or everything older would go too.
+    ///
+    /// Entries typed into Fittr are never touched. An empty `samples` removes
+    /// nothing: Health hides its data entirely when read access is withdrawn, and
+    /// that should not look like every reading having been deleted.
+    @discardableResult
+    static func syncWithHealth(
+        _ samples: [HealthBodyMassSample],
+        removingMissing: Bool,
+        profile: UserProfile,
+        in context: ModelContext
+    ) throws -> HealthSyncCounts {
         let existing = try context.fetch(FetchDescriptor<BodyWeightEntry>())
+        var counts = HealthSyncCounts()
+        if removingMissing, !samples.isEmpty {
+            let present = Set(samples.map(\.uuid))
+            for entry in existing {
+                guard let uuid = entry.healthKitUUID, !present.contains(uuid) else { continue }
+                context.delete(entry)
+                counts.removed += 1
+            }
+        }
         let known = Set(existing.compactMap(\.healthKitUUID))
         var added = 0
         for sample in samples where !known.contains(sample.uuid) {
@@ -62,8 +94,9 @@ enum BodyWeightLog {
             )
             added += 1
         }
+        counts.added = added
         try syncCurrentWeight(of: profile, in: context)
-        return added
+        return counts
     }
 
     /// The latest entry by date wins. With none left, the current weight falls

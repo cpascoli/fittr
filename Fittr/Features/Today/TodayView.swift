@@ -385,7 +385,8 @@ struct TodayView: View {
                         rir: $0.rir,
                         status: $0.status
                     )
-                }
+                },
+                equipment: exercise.equipment
             )
         }
         let planned = Dictionary(plannedLoads.map { ($0.exerciseId, $0.weightKg) }, uniquingKeysWith: { _, latest in latest })
@@ -393,6 +394,7 @@ struct TodayView: View {
             lifts: lifts,
             plannedWeightKg: planned,
             incrementKg: settings.first?.weightIncrementKg ?? 2,
+            heaviestDumbbellKg: settings.first?.heaviestDumbbellKg,
             formatWeight: { NumberFormatting.weight($0, units: units) }
         )
     }

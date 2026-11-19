@@ -136,7 +136,12 @@ struct ActiveWorkoutView: View {
                 .padding(.top, 8)
             ScrollView(.vertical) {
                 VStack(alignment: .leading, spacing: 18) {
-                    exerciseHeader
+                    // Between exercises the screen is about what comes next: the
+                    // finished exercise's name and "Done" chip only pushed the
+                    // next one's load down the screen.
+                    if !showsNextExercise {
+                        exerciseHeader
+                    }
                     if controller.isResting {
                         RestTimerView(controller: controller)
                         restTechniquePreview
@@ -182,10 +187,20 @@ struct ActiveWorkoutView: View {
                 WorkoutClockView(session: controller.session)
             }
             Spacer()
-            Text("\(controller.currentExerciseIndex + 1) / \(max(controller.session.orderedExercises.count, 1))")
+            Text("\(displayedExerciseNumber) / \(max(controller.session.orderedExercises.count, 1))")
                 .font(.headline.monospacedDigit())
                 .foregroundStyle(controller.isResting ? FittrTheme.restAccent : FittrTheme.accent)
         }
+    }
+
+    /// Resting between exercises with another one to come. The screen then
+    /// describes the upcoming exercise rather than the one just finished.
+    private var showsNextExercise: Bool {
+        controller.isRestingBeforeNextExercise && controller.hasNextExercise
+    }
+
+    private var displayedExerciseNumber: Int {
+        controller.currentExerciseIndex + (showsNextExercise ? 2 : 1)
     }
 
     private var exerciseHeader: some View {
@@ -401,8 +416,9 @@ struct ActiveWorkoutView: View {
     private var restTechniquePreview: some View {
         techniqueCard(
             height: 240,
-            heading: controller.isRestingBeforeNextExercise ? "Next exercise" : "Technique",
-            showsName: true
+            heading: "Technique",
+            // The rest card already names the next exercise in large type.
+            showsName: !showsNextExercise
         )
     }
 

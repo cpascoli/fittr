@@ -119,16 +119,22 @@ struct ProfileSettingsView: View {
         }
         // Everything Health has. A scale logs at most a few readings a day, and
         // the analytics screen filters by range, so there is no reason to cut it.
-        let samples = await health.bodyMassSamples(since: .distantPast)
+        guard let samples = await health.bodyMassSamples(since: .distantPast) else {
+            healthStatus = "Couldn't read Apple Health just now. Nothing was changed."
+            return
+        }
         guard !samples.isEmpty else {
             healthStatus = "Health has no body-weight readings, or read access was not granted. Check Settings › Health › Data Access."
             return
         }
         do {
-            let added = try BodyWeightLog.importFromHealth(samples, profile: profile, in: modelContext)
-            healthStatus = added == 0
+            let counts = try BodyWeightLog.syncWithHealth(samples, removingMissing: true, profile: profile, in: modelContext)
+            var parts: [String] = []
+            if counts.added > 0 { parts.append("Added \(counts.added) weigh-in\(counts.added == 1 ? "" : "s") from Health.") }
+            if counts.removed > 0 { parts.append("Removed \(counts.removed) deleted in Health.") }
+            healthStatus = parts.isEmpty
                 ? "Up to date — all \(samples.count) Health readings were already on record."
-                : "Added \(added) weigh-in\(added == 1 ? "" : "s") from Health."
+                : parts.joined(separator: " ")
         } catch {
             healthStatus = "Import failed: \(error.localizedDescription)"
         }

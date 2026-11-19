@@ -9,11 +9,15 @@ struct RestTimerView: View {
                 .font(.caption.weight(.bold))
                 .foregroundStyle(controller.restIsReady ? FittrTheme.success : FittrTheme.restAccent)
             if controller.isRestingBeforeNextExercise, let next = controller.nextExerciseName {
-                VStack(alignment: .leading, spacing: 4) {
-                    Text("Next: \(next)")
-                        .font(.title3.weight(.semibold))
+                VStack(alignment: .leading, spacing: 8) {
+                    Text("NEXT EXERCISE")
+                        .font(.caption.weight(.bold))
+                        .foregroundStyle(.secondary)
+                    Text(next)
+                        .font(.largeTitle.weight(.bold))
                         .lineLimit(2)
-                        .minimumScaleFactor(0.8)
+                        .minimumScaleFactor(0.6)
+                        .fixedSize(horizontal: false, vertical: true)
                         .accessibilityIdentifier("workout.nextExercise")
                     if let plan = controller.nextExercisePlan {
                         loadPlan(plan)
@@ -22,7 +26,7 @@ struct RestTimerView: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
             Text(DurationFormatting.countdown(seconds: controller.remainingRest))
-                .font(.system(size: 56, weight: .bold, design: .rounded))
+                .font(.system(size: 72, weight: .bold, design: .rounded))
                 .monospacedDigit()
                 .foregroundStyle(controller.restIsReady ? FittrTheme.success : FittrTheme.restAccent)
                 .accessibilityIdentifier("workout.restTimer")
@@ -44,7 +48,7 @@ struct RestTimerView: View {
         if let weight = plan.weightKg {
             HStack(alignment: .firstTextBaseline, spacing: 6) {
                 Text(NumberFormatting.weight(weight, units: controller.units))
-                    .font(.title3.weight(.bold))
+                    .font(.title.weight(.bold))
                     .monospacedDigit()
                 Text("= \(NumberFormatting.alternateWeight(weight, units: controller.units))")
                     .font(.subheadline)
@@ -61,13 +65,13 @@ struct RestTimerView: View {
         }
         if let reps = repsLine(plan) {
             Text(reps)
-                .font(.headline)
+                .font(.title2.weight(.semibold))
                 .monospacedDigit()
                 .accessibilityIdentifier("workout.nextReps")
         }
         if let detail = detailLine(plan) {
             Text(detail)
-                .font(.caption)
+                .font(.subheadline)
                 .foregroundStyle(.secondary)
                 .accessibilityIdentifier("workout.nextTarget")
         }

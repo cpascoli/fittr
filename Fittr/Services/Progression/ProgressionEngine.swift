@@ -1,6 +1,17 @@
 import Foundation
 
 struct ProgressionSuggestion: Equatable, Sendable {
+    /// What to change next time. Heavier is the default; the other two only
+    /// appear once the lift is already at the heaviest dumbbell available.
+    enum Kind: Equatable, Sendable {
+        case addWeight
+        case addSet(toSets: Int)
+        case raiseReps(toMaxReps: Int)
+    }
+
+    var kind: Kind = .addWeight
+    /// The template slot to change for `.addSet` and `.raiseReps`.
+    var templateExerciseId: UUID?
     var exerciseId: UUID
     var exerciseName: String
     var lastWeightKg: Double
@@ -13,9 +24,21 @@ struct ProgressionSuggestion: Equatable, Sendable {
 }
 
 enum ProgressionEngine {
+    /// Once a dumbbell lift is at the heaviest dumbbell, sets go up to this
+    /// many before the rep ceiling starts to rise.
+    static let maxSetsAtHeaviest = 3
+    /// The rep ceiling stops rising here. Past about 15 a set turns into an
+    /// endurance test; a harder variation is the better next step.
+    static let maxRepsAtHeaviest = 15
+
     /// Conservative: every prescribed set must reach the top of the rep range.
     /// If RIR was logged, the easiest set must still have at least 2 RIR.
     /// Suggestions never mutate stored weights.
+    ///
+    /// With `heaviestDumbbellKg` set, a dumbbell lift never gets a heavier
+    /// weight than that. At the limit it gets another set (up to
+    /// `maxSetsAtHeaviest`), then a higher rep ceiling (up to
+    /// `maxRepsAtHeaviest`), and after that nothing.
     static func suggestion(
         exerciseId: UUID,
         exerciseName: String,
@@ -23,7 +46,10 @@ enum ProgressionEngine {
         targetMaxReps: Int?,
         targetSets: Int,
         completedSets: [CompletedSetSummary],
-        incrementKg: Double
+        incrementKg: Double,
+        equipment: Equipment? = nil,
+        heaviestDumbbellKg: Double? = nil,
+        templateExerciseId: UUID? = nil
     ) -> ProgressionSuggestion? {
         guard let targetMaxReps, targetMaxReps > 0 else { return nil }
         let working = completedSets.filter { $0.status == .completed && ($0.weightKg ?? 0) > 0 }
@@ -37,22 +63,55 @@ enum ProgressionEngine {
 
         let lastWeight = working.compactMap(\.weightKg).max() ?? 0
         guard lastWeight > 0 else { return nil }
-        let suggested = lastWeight + incrementKg
+        let workingSets = working.sorted { $0.setNumber < $1.setNumber }
 
+        let cap = equipment == .dumbbell ? heaviestDumbbellKg.flatMap { $0 > 0 ? $0 : nil } : nil
+        guard let cap, lastWeight >= cap - 0.05 else {
+            // Never past the rack: 19 kg plus a 2 kg step suggests 20, not 21.
+            let suggested = cap.map { min(lastWeight + incrementKg, $0) } ?? lastWeight + incrementKg
+            return ProgressionSuggestion(
+                exerciseId: exerciseId,
+                exerciseName: exerciseName,
+                lastWeightKg: lastWeight,
+                workingSets: workingSets,
+                suggestedWeightKg: suggested,
+                incrementKg: suggested - lastWeight,
+                reason: "All \(targetSets) sets reached \(targetMaxReps) reps with room to spare. Consider a modest increase next time."
+            )
+        }
+
+        // At the heaviest dumbbell, more work comes from volume instead of load.
+        // Both changes edit the template, so they need a slot to edit.
+        guard templateExerciseId != nil else { return nil }
+        let kind: ProgressionSuggestion.Kind
+        let reason: String
+        if targetSets < maxSetsAtHeaviest {
+            kind = .addSet(toSets: targetSets + 1)
+            let floor = targetMinReps.map { "\($0)" } ?? "fewer"
+            reason = "You're at your heaviest dumbbell. Add a set; it's fine to drop to \(floor) reps and build back up to \(targetMaxReps)."
+        } else if targetMaxReps < maxRepsAtHeaviest {
+            kind = .raiseReps(toMaxReps: maxRepsAtHeaviest)
+            reason = "You're at your heaviest dumbbell with \(targetSets) sets. Keep adding reps, and lower each one slowly."
+        } else {
+            return nil
+        }
         return ProgressionSuggestion(
+            kind: kind,
+            templateExerciseId: templateExerciseId,
             exerciseId: exerciseId,
             exerciseName: exerciseName,
             lastWeightKg: lastWeight,
-            workingSets: working.sorted { $0.setNumber < $1.setNumber },
-            suggestedWeightKg: suggested,
-            incrementKg: incrementKg,
-            reason: "All \(targetSets) sets reached \(targetMaxReps) reps with room to spare. Consider a modest increase next time."
+            workingSets: workingSets,
+            suggestedWeightKg: lastWeight,
+            incrementKg: 0,
+            reason: reason
         )
     }
 
     static func suggestions(
         from session: WorkoutSessionSummary,
-        incrementKg: Double
+        incrementKg: Double,
+        heaviestDumbbellKg: Double? = nil
     ) -> [ProgressionSuggestion] {
         session.exercises.compactMap { exercise in
             ProgressionEngine.suggestion(
@@ -62,7 +121,10 @@ enum ProgressionEngine {
                 targetMaxReps: exercise.maxReps,
                 targetSets: exercise.targetSets,
                 completedSets: exercise.sets,
-                incrementKg: incrementKg
+                incrementKg: incrementKg,
+                equipment: exercise.equipment,
+                heaviestDumbbellKg: heaviestDumbbellKg,
+                templateExerciseId: exercise.templateExerciseId
             )
         }
     }
@@ -83,6 +145,8 @@ struct ExerciseSessionSummary: Equatable, Sendable {
     var maxReps: Int?
     var targetSets: Int
     var sets: [CompletedSetSummary]
+    var equipment: Equipment?
+    var templateExerciseId: UUID?
 }
 
 struct WorkoutSessionSummary: Equatable, Sendable {
@@ -93,7 +157,8 @@ extension WorkoutSession {
     var progressionSummary: WorkoutSessionSummary {
         WorkoutSessionSummary(
             exercises: orderedExercises.map { exercise in
-                ExerciseSessionSummary(
+                let prescription = exercise.prescription
+                return ExerciseSessionSummary(
                     exerciseId: exercise.exerciseId,
                     exerciseName: exercise.exerciseName,
                     minReps: exercise.prescription?.minReps,
@@ -107,7 +172,9 @@ extension WorkoutSession {
                             rir: $0.rir,
                             status: $0.status
                         )
-                    }
+                    },
+                    equipment: prescription?.equipment,
+                    templateExerciseId: prescription?.id
                 )
             }
         )

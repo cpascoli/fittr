@@ -77,6 +77,44 @@ struct BodyWeightLogTests {
         #expect(entries.filter { $0.source == BodyWeightLog.healthSource }.count == 3)
     }
 
+    /// A wrong reading deleted in the Health app disappears on the next sync.
+    /// Weigh-ins typed into Fittr stay, and the current weight follows.
+    @Test func syncRemovesReadingsDeletedInHealthButKeepsManualEntries() throws {
+        let context = try makeContext()
+        let profile = makeProfile(in: context)
+        try BodyWeightLog.record(weightKg: 97, on: day(-56), profile: profile, in: context)
+        let samples = [
+            HealthBodyMassSample(uuid: "a", recordedAt: day(-14), weightKg: 95.2, sourceName: "Scale"),
+            HealthBodyMassSample(uuid: "typo", recordedAt: day(0), weightKg: 49.4, sourceName: "Health"),
+        ]
+        try BodyWeightLog.syncWithHealth(samples, removingMissing: true, profile: profile, in: context)
+        #expect(profile.currentWeightKg == 49.4)
+
+        let counts = try BodyWeightLog.syncWithHealth([samples[0]], removingMissing: true, profile: profile, in: context)
+        #expect(counts == BodyWeightLog.HealthSyncCounts(added: 0, removed: 1))
+        let entries = try context.fetch(FetchDescriptor<BodyWeightEntry>())
+        #expect(entries.count == 2)
+        #expect(profile.currentWeightKg == 95.2)
+    }
+
+    /// Health returns nothing at all when read access is withdrawn. That must
+    /// not wipe the imported history, and neither must an import that is not
+    /// asked to remove anything.
+    @Test func emptyOrPartialHealthResultsRemoveNothing() throws {
+        let context = try makeContext()
+        let profile = makeProfile(in: context)
+        let samples = [
+            HealthBodyMassSample(uuid: "a", recordedAt: day(-14), weightKg: 95.2, sourceName: "Scale"),
+            HealthBodyMassSample(uuid: "b", recordedAt: day(-7), weightKg: 94.6, sourceName: "Scale"),
+        ]
+        try BodyWeightLog.importFromHealth(samples, profile: profile, in: context)
+
+        let empty = try BodyWeightLog.syncWithHealth([], removingMissing: true, profile: profile, in: context)
+        #expect(empty.removed == 0)
+        #expect(try BodyWeightLog.importFromHealth([samples[1]], profile: profile, in: context) == 0)
+        #expect(try context.fetch(FetchDescriptor<BodyWeightEntry>()).count == 2)
+    }
+
     private func makeContext() throws -> ModelContext {
         ModelContext(try FittrSchema.container(inMemory: true))
     }

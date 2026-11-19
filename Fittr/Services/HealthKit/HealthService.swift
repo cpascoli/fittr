@@ -86,8 +86,9 @@ protocol HealthServicing: AnyObject {
     func latestSnapshot(workoutStart: Date?, workoutEnd: Date?) async -> HealthSnapshot
     /// Every body-mass reading from `start` onward, oldest first. Smart scales
     /// write these to Health on their own, which makes this the easiest way to
-    /// get a weight history into the app.
-    func bodyMassSamples(since start: Date) async -> [HealthBodyMassSample]
+    /// get a weight history into the app. Nil when the query failed, so a
+    /// failure is never mistaken for "every reading was deleted".
+    func bodyMassSamples(since start: Date) async -> [HealthBodyMassSample]?
     /// Workouts from any source from `start` onward, oldest first.
     func workouts(since start: Date) async -> [HealthWorkoutSample]
     /// Per-day step, distance, energy and exercise-minute totals, oldest first.
@@ -187,12 +188,17 @@ final class HealthService: HealthServicing {
         }
     }
 
-    func bodyMassSamples(since start: Date) async -> [HealthBodyMassSample] {
-        guard isAvailable, let type = HKQuantityType.quantityType(forIdentifier: .bodyMass) else { return [] }
+    func bodyMassSamples(since start: Date) async -> [HealthBodyMassSample]? {
+        guard isAvailable, let type = HKQuantityType.quantityType(forIdentifier: .bodyMass) else { return nil }
         let predicate = HKQuery.predicateForSamples(withStart: start, end: nil)
         let sort = NSSortDescriptor(key: HKSampleSortIdentifierStartDate, ascending: true)
         return await withCheckedContinuation { continuation in
-            let query = HKSampleQuery(sampleType: type, predicate: predicate, limit: HKObjectQueryNoLimit, sortDescriptors: [sort]) { _, samples, _ in
+            let query = HKSampleQuery(sampleType: type, predicate: predicate, limit: HKObjectQueryNoLimit, sortDescriptors: [sort]) { _, samples, error in
+                // Health refuses queries while the phone is locked, among others.
+                guard error == nil else {
+                    continuation.resume(returning: nil)
+                    return
+                }
                 let readings = (samples as? [HKQuantitySample] ?? []).map { sample in
                     HealthBodyMassSample(
                         uuid: sample.uuid.uuidString,
@@ -357,7 +363,7 @@ final class HealthService: HealthServicing {
     var isAuthorized: Bool { false }
     func requestAuthorization() async throws {}
     func latestSnapshot(workoutStart: Date?, workoutEnd: Date?) async -> HealthSnapshot { HealthSnapshot() }
-    func bodyMassSamples(since start: Date) async -> [HealthBodyMassSample] { [] }
+    func bodyMassSamples(since start: Date) async -> [HealthBodyMassSample]? { nil }
     func workouts(since start: Date) async -> [HealthWorkoutSample] { [] }
     func dailyActivity(from start: Date, to end: Date) async -> [HealthDailyActivity] { [] }
     func heartRate(from start: Date, to end: Date) async -> HealthHeartRateSummary? { nil }
@@ -372,6 +378,7 @@ final class MockHealthService: HealthServicing {
     var snapshot = HealthSnapshot()
     var savedWorkouts: [UUID] = []
     var bodyMass: [HealthBodyMassSample] = []
+    var bodyMassQueryFails = false
     var workoutSamples: [HealthWorkoutSample] = []
     var activityDays: [HealthDailyActivity] = []
     var heartRateSummary: HealthHeartRateSummary?
@@ -384,8 +391,9 @@ final class MockHealthService: HealthServicing {
         snapshot
     }
 
-    func bodyMassSamples(since start: Date) async -> [HealthBodyMassSample] {
-        bodyMass.filter { $0.recordedAt >= start }.sorted { $0.recordedAt < $1.recordedAt }
+    func bodyMassSamples(since start: Date) async -> [HealthBodyMassSample]? {
+        guard !bodyMassQueryFails else { return nil }
+        return bodyMass.filter { $0.recordedAt >= start }.sorted { $0.recordedAt < $1.recordedAt }
     }
 
     func workouts(since start: Date) async -> [HealthWorkoutSample] {

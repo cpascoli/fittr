@@ -7,6 +7,7 @@ struct WorkoutSummaryView: View {
     @State private var enjoyment: Double = 4
     @State private var notes: String = ""
     @State private var acceptedIds: Set<UUID> = []
+    @State private var declinedIds: Set<UUID> = []
     @State private var choosing: ProgressionSuggestion?
     @State private var chosenWeight: Double = 0
 
@@ -60,7 +61,11 @@ struct WorkoutSummaryView: View {
                 }
 
                 ForEach(controller.progressionPrompts, id: \.exerciseId) { prompt in
-                    progressionCard(prompt)
+                    if prompt.kind == .addWeight {
+                        progressionCard(prompt)
+                    } else {
+                        volumeProgressionCard(prompt)
+                    }
                 }
 
                 VStack(alignment: .leading, spacing: 12) {
@@ -145,6 +150,69 @@ struct WorkoutSummaryView: View {
             }
         }
         .fittrCard()
+    }
+
+    /// At the heaviest dumbbell: an extra set, then a higher rep ceiling. Both
+    /// are written to the template, so the card says where to undo them.
+    private func volumeProgressionCard(_ prompt: ProgressionSuggestion) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text("Ready to progress")
+                .font(.headline)
+            Text(prompt.exerciseName)
+                .font(.title3.weight(.semibold))
+            Text("This session: \(setsLine(prompt))")
+            Text(volumeHeadline(prompt))
+                .fontWeight(.semibold)
+            Text(prompt.reason)
+                .font(.subheadline)
+                .foregroundStyle(.secondary)
+            if acceptedIds.contains(prompt.exerciseId) {
+                Text("Saved to the template. Change it back any time in Plan.")
+                    .font(.caption)
+                    .foregroundStyle(FittrTheme.success)
+            } else if declinedIds.contains(prompt.exerciseId) {
+                Text("No change to the plan.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            } else {
+                Text("Nothing changes unless you accept.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                VStack(spacing: 8) {
+                    Button(volumeAcceptTitle(prompt)) {
+                        controller.acceptVolumeProgression(prompt)
+                        acceptedIds.insert(prompt.exerciseId)
+                    }
+                    .buttonStyle(GymButtonStyle())
+                    .accessibilityIdentifier("summary.acceptVolume")
+                    Button("Not now") {
+                        declinedIds.insert(prompt.exerciseId)
+                    }
+                    .buttonStyle(SecondaryGymButtonStyle())
+                }
+            }
+        }
+        .fittrCard()
+    }
+
+    private func volumeHeadline(_ prompt: ProgressionSuggestion) -> String {
+        let weight = NumberFormatting.weight(prompt.lastWeightKg, units: controller.units)
+        switch prompt.kind {
+        case .addSet(let sets):
+            return "Suggested next session: \(sets) sets at \(weight)"
+        case .raiseReps(let reps):
+            return "Suggested next session: build up to \(reps) reps at \(weight)"
+        case .addWeight:
+            return ""
+        }
+    }
+
+    private func volumeAcceptTitle(_ prompt: ProgressionSuggestion) -> String {
+        switch prompt.kind {
+        case .addSet(let sets): "Accept \(sets) sets"
+        case .raiseReps(let reps): "Accept up to \(reps) reps"
+        case .addWeight: "Accept"
+        }
     }
 
     private func setsLine(_ prompt: ProgressionSuggestion) -> String {

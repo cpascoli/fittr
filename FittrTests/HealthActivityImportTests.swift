@@ -106,6 +106,20 @@ struct HealthActivityImportTests {
         #expect(profile.currentWeightKg == 94.3)
         #expect(settings.healthLastSyncAt == day(0, hour: 12))
 
+        // A failed weight query leaves the weigh-ins alone; once Health
+        // answers again, a reading deleted there goes here too.
+        health.bodyMass = []
+        health.bodyMassQueryFails = true
+        _ = await HealthActivitySyncService.sync(in: context, force: true, now: day(0, hour: 13))
+        #expect(try context.fetch(FetchDescriptor<BodyWeightEntry>()).count == 1)
+        health.bodyMassQueryFails = false
+        health.bodyMass = [HealthBodyMassSample(uuid: "w2", recordedAt: day(-1, hour: 7), weightKg: 94.1, sourceName: "Scale")]
+        let resync = try #require(await HealthActivitySyncService.sync(in: context, force: true, now: day(0, hour: 14)))
+        #expect(resync.weighInsAdded == 1)
+        #expect(resync.weighInsRemoved == 1)
+        #expect(try context.fetch(FetchDescriptor<BodyWeightEntry>()).map(\.healthKitUUID) == ["w2"])
+        #expect(profile.currentWeightKg == 94.1)
+
         // Off means off: nothing runs unless forced.
         settings.healthImportEnabled = false
         #expect(await HealthActivitySyncService.sync(in: context) == nil)

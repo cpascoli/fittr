@@ -4,7 +4,7 @@ final class WorkoutFlowUITests: XCTestCase {
     /// Skipping, finishing and moving between exercises are hold-to-confirm, so a
     /// tap does nothing. The press runs a little past the hold so the timer has
     /// definitely fired by the time the finger lifts.
-    private let hold: TimeInterval = 3.6
+    private let hold: TimeInterval = 2.6
 
     override func setUpWithError() throws {
         continueAfterFailure = false

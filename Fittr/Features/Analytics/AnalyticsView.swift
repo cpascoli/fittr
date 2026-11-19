@@ -149,71 +149,13 @@ struct AnalyticsView: View {
                 }
             }
             .pickerStyle(.segmented)
+            BodyWeightChart(
+                entries: weights,
+                rangeStart: weightRange.startDate,
+                targetKg: profiles.first?.targetWeightKg
+            )
             let series = filteredWeights
-            if series.isEmpty {
-                EmptyHint(text: "No body-weight entries yet", systemImage: "scalemass")
-            } else {
-                let axisDomain = weightAxisDomain(for: series)
-                Chart {
-                    if let target = profiles.first?.targetWeightKg {
-                        RuleMark(y: .value("Target", target))
-                            .foregroundStyle(FittrTheme.success.opacity(0.8))
-                            .lineStyle(StrokeStyle(lineWidth: 1, dash: [5, 4]))
-                            .annotation(position: .top, alignment: .trailing) {
-                                Text("Target \(NumberFormatting.weight(target, units: .metric))")
-                                    .font(.caption2.weight(.semibold))
-                                    .foregroundStyle(FittrTheme.success)
-                            }
-                    }
-                    ForEach(series, id: \.id) { entry in
-                        PointMark(
-                            x: .value("Date", entry.recordedAt),
-                            y: .value("kg", entry.weightKg)
-                        )
-                        .foregroundStyle(FittrTheme.accent.opacity(0.85))
-                        .symbolSize(40)
-                    }
-                    ForEach(WorkoutMath.movingAverage(values: series.map { DatedValue(date: $0.recordedAt, value: $0.weightKg) }), id: \.date) { point in
-                        // Filled down to the bottom of the axis, not to zero. The
-                        // axis starts near the target, so a fill to zero ran out of
-                        // the chart and over the cards beneath it.
-                        AreaMark(
-                            x: .value("Date", point.date),
-                            yStart: .value("Floor", axisDomain.lowerBound),
-                            yEnd: .value("Average", point.value)
-                        )
-                        .foregroundStyle(
-                            LinearGradient(
-                                colors: [FittrTheme.accent.opacity(0.28), FittrTheme.accent.opacity(0.02)],
-                                startPoint: .top,
-                                endPoint: .bottom
-                            )
-                        )
-                        .interpolationMethod(.catmullRom)
-                        LineMark(
-                            x: .value("Date", point.date),
-                            y: .value("Average", point.value)
-                        )
-                        .foregroundStyle(FittrTheme.accent)
-                        .interpolationMethod(.catmullRom)
-                        .lineStyle(StrokeStyle(lineWidth: 2.5))
-                    }
-                }
-                .chartXAxis {
-                    AxisMarks(values: .automatic(desiredCount: 4)) { _ in
-                        AxisGridLine().foregroundStyle(FittrTheme.hairline)
-                        AxisValueLabel(format: .dateTime.month(.abbreviated).day())
-                    }
-                }
-                .chartYAxis {
-                    AxisMarks(position: .leading, values: .automatic(desiredCount: 4))
-                }
-                // Anchored just under the goal and just over the heaviest entry,
-                // not at zero. From zero, a 3 kg drop out of 97 is a flat line.
-                .chartYScale(domain: axisDomain)
-                // Belt and braces: nothing drawn in the plot can leave it.
-                .chartPlotStyle { $0.clipped() }
-                .frame(height: 200)
+            if !series.isEmpty {
                 if let profile = profiles.first, let latest = series.last {
                     Text("Change from start: \(NumberFormatting.signedWeight(latest.weightKg - profile.startingWeightKg, units: .metric))")
                     Text("Target \(NumberFormatting.weight(profile.targetWeightKg, units: .metric)) is a personal target, not a predicted date.")
@@ -306,20 +248,6 @@ struct AnalyticsView: View {
         let start = DateHelpers.isoWeekStart(for: .now)
         let end = Calendar.current.date(byAdding: .day, value: 7, to: start) ?? .now
         return AnalyticsEngine.weeklyVolume(sessions: sessions, in: DateInterval(start: start, end: end))
-    }
-
-    /// Runs from the nearest 5 kg below the goal (or below the lightest entry,
-    /// if that is lower) to the nearest 5 kg above the heaviest, so the whole
-    /// journey from start to target is on screen and a kilo is visibly a kilo.
-    func weightAxisDomain(for series: [BodyWeightEntry]) -> ClosedRange<Double> {
-        let weights = series.map(\.weightKg)
-        let target = profiles.first?.targetWeightKg ?? weights.min() ?? 0
-        let start = profiles.first?.startingWeightKg ?? weights.max() ?? 0
-        let lowest = min(target, weights.min() ?? target)
-        let highest = max(start, weights.max() ?? start)
-        let lower = (floor((lowest - 1) / 5) * 5)
-        let upper = (ceil((highest + 1) / 5) * 5)
-        return lower...max(upper, lower + 5)
     }
 
     private var filteredWeights: [BodyWeightEntry] {

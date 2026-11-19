@@ -74,6 +74,57 @@ enum WorkoutMath {
         }
     }
 
+    /// One value per calendar day, from the first weigh-in's day to the last:
+    /// the mean of the daily means in the trailing `windowDays` days. Daily means
+    /// first, so a day with two weigh-ins does not count double. A day whose
+    /// window holds no weigh-in at all is left out rather than invented.
+    static func dailyMovingAverage(
+        values: [DatedValue],
+        windowDays: Int = 7,
+        calendar: Calendar = .current
+    ) -> [DatedValue] {
+        guard windowDays > 0, !values.isEmpty else { return [] }
+        let byDay = Dictionary(grouping: values) { calendar.startOfDay(for: $0.date) }
+            .mapValues { day in day.map(\.value).reduce(0, +) / Double(day.count) }
+        guard let first = byDay.keys.min(), let last = byDay.keys.max() else { return [] }
+        var result: [DatedValue] = []
+        var day = first
+        while day <= last {
+            let window = (0..<windowDays).compactMap { offset in
+                calendar.date(byAdding: .day, value: -offset, to: day).flatMap { byDay[$0] }
+            }
+            if !window.isEmpty {
+                result.append(DatedValue(date: day, value: window.reduce(0, +) / Double(window.count)))
+            }
+            guard let next = calendar.date(byAdding: .day, value: 1, to: day) else { break }
+            day = next
+        }
+        return result
+    }
+
+    /// Change per day between two points of a series, in the series' unit.
+    static func changePerDay(from earlier: DatedValue, to later: DatedValue, calendar: Calendar = .current) -> Double? {
+        let days = calendar.dateComponents(
+            [.day],
+            from: calendar.startOfDay(for: earlier.date),
+            to: calendar.startOfDay(for: later.date)
+        ).day ?? 0
+        guard days > 0 else { return nil }
+        return (later.value - earlier.value) / Double(days)
+    }
+
+    /// The average daily change over the last `days` days of a series: the last
+    /// point against the latest one at least that far back, or the first point
+    /// when the series is shorter.
+    static func recentChangePerDay(_ series: [DatedValue], days: Int = 7, calendar: Calendar = .current) -> Double? {
+        guard let last = series.last,
+              let cutoff = calendar.date(byAdding: .day, value: -days, to: calendar.startOfDay(for: last.date))
+        else { return nil }
+        let earlier = series.last { $0.date <= cutoff } ?? series.first
+        guard let earlier else { return nil }
+        return changePerDay(from: earlier, to: last, calendar: calendar)
+    }
+
     static func weeklyAdherence(planned: Int, completed: Int) -> Double {
         guard planned > 0 else { return 0 }
         return min(1, Double(completed) / Double(planned))

@@ -42,6 +42,12 @@ struct SettingsView: View {
                             in: 0.5...10,
                             step: 0.5
                         )
+                        Stepper(
+                            heaviestDumbbellLabel(current.heaviestDumbbellKg),
+                            value: Bindable(current).heaviestDumbbellKg,
+                            in: 0...80,
+                            step: 1
+                        )
                         Toggle("Haptics", isOn: Bindable(current).hapticsEnabled)
                         Toggle("Rest timer sound / notification", isOn: Bindable(current).restRemindersEnabled)
                         Stepper("Default pool length \(Int(current.defaultPoolLengthMeters)) m", value: Bindable(current).defaultPoolLengthMeters, in: 15...50, step: 5)
@@ -147,7 +153,14 @@ struct SettingsView: View {
         }
     }
 
-    private func importFromHealth() async {
+    /// Dumbbells are the limit, not the step: past the heaviest one the
+    /// progression suggestion adds sets and reps instead.
+    private func heaviestDumbbellLabel(_ kg: Double) -> String {
+        guard kg > 0 else { return "Heaviest dumbbell: no limit" }
+        return "Heaviest dumbbell \(NumberFormatting.weight(kg, units: profiles.first?.liftingUnits ?? .metric))"
+    }
+
+        private func importFromHealth() async {
         importingHealth = true
         defer { importingHealth = false }
         if let result = await HealthActivitySyncService.sync(in: modelContext, force: true) {

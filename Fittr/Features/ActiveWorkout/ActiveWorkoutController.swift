@@ -30,6 +30,7 @@ final class ActiveWorkoutController {
     var restDidFireHaptic = false
     var units: UnitSystem = .metric
     var weightIncrementKg: Double = 2
+    var heaviestDumbbellKg: Double = 0
     var autoPlayExerciseTrack = false
     var restartExerciseTrack = true
     var isMusicPlaying = false
@@ -65,6 +66,7 @@ final class ActiveWorkoutController {
         self.music = music
         self.units = profile?.liftingUnits ?? .metric
         self.weightIncrementKg = settings?.weightIncrementKg ?? 2
+        self.heaviestDumbbellKg = settings?.heaviestDumbbellKg ?? 0
         self.autoPlayExerciseTrack = settings?.autoPlayExerciseTrack ?? true
         self.restartExerciseTrack = settings?.restartExerciseTrack ?? true
         (haptics as? HapticService)?.isEnabled = settings?.hapticsEnabled ?? true
@@ -497,7 +499,11 @@ final class ActiveWorkoutController {
         lastCreatedRecords = (try? PersonalRecordService.evaluate(session: session, in: modelContext)) ?? []
         comparison = AnalyticsEngine.compare(current: session, previous: previousWorkout)
         let increment = weightIncrementKg
-        progressionPrompts = ProgressionEngine.suggestions(from: session.progressionSummary, incrementKg: increment)
+        progressionPrompts = ProgressionEngine.suggestions(
+            from: session.progressionSummary,
+            incrementKg: increment,
+            heaviestDumbbellKg: heaviestDumbbellKg
+        )
         haptics.workoutComplete()
         showingSummary = true
     }
@@ -559,6 +565,29 @@ final class ActiveWorkoutController {
             weightKg: weightKg ?? suggestion.suggestedWeightKg,
             in: modelContext
         )
+    }
+
+    /// Writes an extra set or a higher rep ceiling into the template the
+    /// workout came from. Unlike a heavier load this is not a one-off: the
+    /// template is the plan, and it can be changed back in the Plan tab.
+    func acceptVolumeProgression(_ suggestion: ProgressionSuggestion) {
+        guard let slotId = suggestion.templateExerciseId else { return }
+        let descriptor = FetchDescriptor<WorkoutTemplateExercise>(
+            predicate: #Predicate { $0.id == slotId }
+        )
+        // A slot whose exercise was replaced mid-workout belongs to another lift.
+        guard let slot = try? modelContext.fetch(descriptor).first,
+              slot.exercise?.id == suggestion.exerciseId
+        else { return }
+        switch suggestion.kind {
+        case .addWeight:
+            return
+        case .addSet(let sets):
+            slot.targetSets = max(slot.targetSets, sets)
+        case .raiseReps(let maxReps):
+            slot.maxReps = max(slot.maxReps ?? 0, maxReps)
+        }
+        persist()
     }
 
     func keepCurrentWeight(_ suggestion: ProgressionSuggestion) {
