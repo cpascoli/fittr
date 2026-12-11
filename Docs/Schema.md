@@ -18,7 +18,11 @@ All identifiers are UUIDs. Display names are never keys.
 | `CardioMetrics` / `SwimMetrics` | Optional session telemetry |
 | `MusicAssignment` | Local Music-library persistent ID at workout or exercise scope |
 | `BodyWeightEntry` | Manual (or later Health-reconciled) weight points |
+| `DailyActivity` | One day of steps, distance and active energy from Apple Health |
+| `FoodEntry` | One thing eaten: time, description, notes, photo file name |
 | `PersonalRecord` | Conservative PR history |
 | `HealthMetricReference` | Reserved for HealthKit reconciliation |
 
 Schema name: `Fittr`. Store is local. Destructive migrations are not used in v1; additive fields should be optional.
+
+Food photos are not in the store. They are JPEGs in `Application Support/FoodPhotos/`, named by entry id, and `FoodLog` keeps the two in step.

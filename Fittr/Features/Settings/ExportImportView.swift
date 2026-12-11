@@ -10,6 +10,7 @@ struct ExportImportView: View {
     @Query(sort: \WorkoutSession.startedAt) private var sessions: [WorkoutSession]
     @Query private var weights: [BodyWeightEntry]
     @Query private var records: [PersonalRecord]
+    @Query private var food: [FoodEntry]
     @State private var exportURL: URL?
     @State private var showingImporter = false
     @State private var message = ""
@@ -17,7 +18,7 @@ struct ExportImportView: View {
     var body: some View {
         Form {
             Section("Export") {
-                Text("JSON is the full structured backup. CSV files cover workouts, exercises, sets, cardio, and swimming.")
+                Text("JSON is the full structured backup. CSV files cover workouts, exercises, sets, cardio, swimming, and the food log. Food photos stay on the phone.")
                     .font(.caption)
                     .foregroundStyle(.secondary)
                 ShareLink(item: jsonURL(), preview: SharePreview("fittr-backup.json")) {
@@ -55,7 +56,8 @@ struct ExportImportView: View {
             exercises: exercises,
             sessions: sessions,
             weights: weights,
-            records: records
+            records: records,
+            food: food
         )
     }
 

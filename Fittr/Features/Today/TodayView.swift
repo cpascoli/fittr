@@ -22,6 +22,9 @@ struct TodayView: View {
                     if let resumePrompt {
                         resumeBanner(resumePrompt)
                     }
+                    // Above the workout: food is logged several times a day,
+                    // a workout is started a few times a week.
+                    FoodTodayCard()
                     nextWorkoutCard
                     weekCard
                     progressCard

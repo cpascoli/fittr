@@ -8,8 +8,8 @@ Fittr/
   Models/              SwiftData models + template snapshots
   Persistence/         ModelContainer / schema
   SeedData/            exercise library + weekly plan
-  Features/            Today, ActiveWorkout, Plan, History, Analytics, Settings
-  Services/            Health, Calendar, Music, Notifications, Export, Progression
+  Features/            Today, ActiveWorkout, Plan, History, Analytics, Food, Settings
+  Services/            Health, Calendar, Music, Notifications, Export, Progression, Food
   DesignSystem/        gym-first typography and controls
   Utilities/           duration, units, workout math
 ```

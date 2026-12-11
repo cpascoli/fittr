@@ -42,6 +42,7 @@ enum FittrModels {
             CardioMetrics.self,
             SwimMetrics.self,
             DailyActivity.self,
+            FoodEntry.self,
         ]
     }
 }

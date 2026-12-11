@@ -117,4 +117,42 @@ final class WorkoutFlowUITests: XCTestCase {
         XCTAssertTrue(app.buttons["workout.stopHold"].waitForExistence(timeout: 3))
     }
 
+
+    /// Food is logged from Today in two taps, shows there at once, and lands in
+    /// the food log where it can be reopened.
+    func testLoggingFoodFromToday() throws {
+        let app = XCUIApplication()
+        app.launchArguments = ["--uitesting", "--reset-store"]
+        app.launch()
+
+        let describe = app.buttons["today.foodDescribe"]
+        XCTAssertTrue(describe.waitForExistence(timeout: 8))
+        describe.tap()
+
+        let summary = app.descendants(matching: .any)["food.summary"]
+        XCTAssertTrue(summary.waitForExistence(timeout: 5))
+        let save = app.buttons["food.save"]
+        XCTAssertFalse(save.isEnabled, "An empty entry should not be saveable")
+        summary.tap()
+        summary.typeText("Cappuccino and a croissant")
+        keep(app, "food-editor")
+        save.tap()
+
+        XCTAssertTrue(app.staticTexts["Cappuccino and a croissant"].waitForExistence(timeout: 5))
+        keep(app, "food-today")
+
+        app.buttons["today.foodLog"].tap()
+        let row = app.buttons["food.row"].firstMatch
+        XCTAssertTrue(row.waitForExistence(timeout: 5))
+        keep(app, "food-log")
+        row.tap()
+        XCTAssertTrue(app.navigationBars["Edit entry"].waitForExistence(timeout: 5))
+    }
+
+    private func keep(_ app: XCUIApplication, _ name: String) {
+        let attachment = XCTAttachment(screenshot: app.screenshot())
+        attachment.name = name
+        attachment.lifetime = .keepAlways
+        add(attachment)
+    }
 }

@@ -23,6 +23,8 @@
 	<string>Fittr can keep workout events in sync if you turn on two-way Calendar sync in Settings. This is optional and off by default.</string>
 	<key>NSCalendarsWriteOnlyAccessUsageDescription</key>
 	<string>Fittr can create and update its own workout events on your calendar. It does not need to read your other events.</string>
+	<key>NSCameraUsageDescription</key>
+	<string>Fittr uses the camera to photograph what you eat for your food log. Photos stay on this iPhone. Camera access is optional.</string>
 	<key>NSHealthShareUsageDescription</key>
 	<string>Fittr can read body weight, heart rate, steps, and recent workouts from Apple Health to show trends. Nothing is uploaded. Health access is optional.</string>
 	<key>NSHealthUpdateUsageDescription</key>

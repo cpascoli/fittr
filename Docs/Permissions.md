@@ -18,6 +18,7 @@ Open `Fittr.xcodeproj`, select the **Fittr** target → **Signing & Capabilities
 | MusicKit | none in the entitlements file; MusicKit App Service | Enable MusicKit under App Services if catalog search fails |
 | Calendar | none | EventKit usage strings only |
 | Notifications | none | Requested only when reminders are enabled |
+| Camera | none | Asked the first time a food photo is taken; choosing from the library needs no permission |
 
 A **paid** Apple Developer Program membership is typically required for HealthKit on device.
 

@@ -9,6 +9,17 @@ struct FittrBackup: Codable, Sendable {
     var sessions: [SessionDTO]
     var bodyWeights: [BodyWeightDTO]
     var personalRecords: [PersonalRecordDTO]
+    /// Added later; absent from older backups. Photos are files on the phone
+    /// and are not part of the backup, only their names.
+    var foodEntries: [FoodEntryDTO]? = nil
+}
+
+struct FoodEntryDTO: Codable, Sendable {
+    var id: UUID
+    var eatenAt: Date
+    var summary: String
+    var notes: String
+    var photoFileName: String?
 }
 
 struct ProfileDTO: Codable, Sendable {
@@ -109,7 +120,8 @@ enum DataExportService {
         exercises: [ExerciseDefinition],
         sessions: [WorkoutSession],
         weights: [BodyWeightEntry],
-        records: [PersonalRecord]
+        records: [PersonalRecord],
+        food: [FoodEntry] = []
     ) -> FittrBackup {
         FittrBackup(
             formatVersion: formatVersion,
@@ -145,6 +157,15 @@ enum DataExportService {
                     value: $0.value,
                     unitLabel: $0.unitLabel
                 )
+            },
+            foodEntries: food.sorted { $0.eatenAt < $1.eatenAt }.map {
+                FoodEntryDTO(
+                    id: $0.id,
+                    eatenAt: $0.eatenAt,
+                    summary: $0.summary,
+                    notes: $0.notes,
+                    photoFileName: $0.photoFileName
+                )
             }
         )
     }
@@ -173,6 +194,7 @@ enum DataExportService {
             "sets.csv": Data(setsCSV(backup.sessions).utf8),
             "cardio.csv": Data(cardioCSV(backup.sessions).utf8),
             "swimming.csv": Data(swimmingCSV(backup.sessions).utf8),
+            "food.csv": Data(foodCSV(backup.foodEntries ?? []).utf8),
         ]
     }
 
@@ -326,6 +348,20 @@ enum DataExportService {
                 iso(session.startedAt),
                 session.endedAt.map(iso) ?? "",
                 "\(Int(WorkoutMath.duration(from: session.startedAt, to: session.endedAt)))",
+            ].joined(separator: ",")
+        }
+        return rows.joined(separator: "\n")
+    }
+
+    private static func foodCSV(_ entries: [FoodEntryDTO]) -> String {
+        var rows = ["entry_id,eaten_at,description,notes,photo_file"]
+        rows += entries.map { entry in
+            [
+                entry.id.uuidString,
+                iso(entry.eatenAt),
+                csv(entry.summary),
+                csv(entry.notes),
+                entry.photoFileName ?? "",
             ].joined(separator: ",")
         }
         return rows.joined(separator: "\n")
