@@ -11,10 +11,67 @@ struct AnalyticsView: View {
     @Query(sort: \DailyActivity.day) private var activity: [DailyActivity]
     @State private var range: AnalyticsRange = .fourWeeks
     @State private var weightRange: BodyWeightChartRange = .threeMonths
+    @State private var weightMode: BodyWeightChartMode = .weighIns
+    /// Compact height is an iPhone on its side.
+    @Environment(\.verticalSizeClass) private var verticalSizeClass
     @State private var selectedExerciseId: UUID?
 
     var body: some View {
         NavigationStack {
+            if verticalSizeClass == .compact {
+                landscapeBodyWeight
+            } else {
+                portrait
+            }
+        }
+        // This is the one screen that turns. Everything else stays upright,
+        // including a workout started while the phone happens to be sideways.
+        .onAppear { InterfaceOrientation.allowLandscape(true) }
+        .onDisappear { InterfaceOrientation.allowLandscape(false) }
+    }
+
+    /// The body-weight chart with the whole screen to itself: the range and
+    /// mode controls on one row, one line of reading, and the rest is chart.
+    private var landscapeBodyWeight: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 12) {
+                weightRangePicker
+                Picker("Chart", selection: $weightMode) {
+                    ForEach(BodyWeightChartMode.allCases) { item in
+                        Text(item.title).tag(item)
+                    }
+                }
+                .pickerStyle(.segmented)
+                .frame(maxWidth: 280)
+            }
+            BodyWeightChart(
+                entries: weights,
+                rangeStart: weightRange.startDate,
+                targetKg: profiles.first?.targetWeightKg,
+                mode: $weightMode,
+                fillsHeight: true
+            )
+        }
+        .padding(.horizontal, 8)
+        .padding(.top, 12)
+        .padding(.bottom, 4)
+        .background(FittrTheme.background.ignoresSafeArea())
+        .toolbar(.hidden, for: .tabBar, .navigationBar)
+        .statusBarHidden()
+        .persistentSystemOverlays(.hidden)
+        .accessibilityIdentifier("bodyWeight.landscape")
+    }
+
+    private var weightRangePicker: some View {
+        Picker("Weight range", selection: $weightRange) {
+            ForEach(BodyWeightChartRange.allCases) { item in
+                Text(item.title).tag(item)
+            }
+        }
+        .pickerStyle(.segmented)
+    }
+
+    private var portrait: some View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 20) {
                     Picker("Range", selection: $range) {
@@ -35,7 +92,6 @@ struct AnalyticsView: View {
             }
             .background(FittrTheme.backgroundGradient.ignoresSafeArea())
             .navigationTitle("Analytics")
-        }
     }
 
     private var filteredSessions: [WorkoutSession] {
@@ -143,16 +199,12 @@ struct AnalyticsView: View {
     private var bodySection: some View {
         VStack(alignment: .leading, spacing: 12) {
             SectionLabel(text: "Body")
-            Picker("Weight range", selection: $weightRange) {
-                ForEach(BodyWeightChartRange.allCases) { item in
-                    Text(item.title).tag(item)
-                }
-            }
-            .pickerStyle(.segmented)
+            weightRangePicker
             BodyWeightChart(
                 entries: weights,
                 rangeStart: weightRange.startDate,
-                targetKg: profiles.first?.targetWeightKg
+                targetKg: profiles.first?.targetWeightKg,
+                mode: $weightMode
             )
             let series = filteredWeights
             if !series.isEmpty {

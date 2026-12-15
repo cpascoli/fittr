@@ -26,24 +26,33 @@ struct BodyWeightChart: View {
     let rangeStart: Date?
     let targetKg: Double?
 
-    @State private var mode: BodyWeightChartMode = .weighIns
+    @Binding var mode: BodyWeightChartMode
+    /// Full-screen use: the chart takes all the height it is given, the header
+    /// shrinks to one line, and the mode picker and trend text are left to the
+    /// screen around it.
+    var fillsHeight = false
     @State private var selectedDate: Date?
 
     /// The axis tops out here unless a weigh-in is heavier.
     private static let axisCeilingKg: Double = 100
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            Picker("Chart", selection: $mode) {
-                ForEach(BodyWeightChartMode.allCases) { item in
-                    Text(item.title).tag(item)
+        VStack(alignment: .leading, spacing: fillsHeight ? 6 : 12) {
+            if !fillsHeight {
+                Picker("Chart", selection: $mode) {
+                    ForEach(BodyWeightChartMode.allCases) { item in
+                        Text(item.title).tag(item)
+                    }
                 }
+                .pickerStyle(.segmented)
             }
-            .pickerStyle(.segmented)
-            .onChange(of: mode) { _, _ in selectedDate = nil }
 
             if points.isEmpty {
                 EmptyHint(text: "No body-weight entries yet", systemImage: "scalemass")
+                    .frame(maxHeight: fillsHeight ? .infinity : nil)
+            } else if fillsHeight {
+                compactHeader
+                chart
             } else {
                 header
                 chart
@@ -52,6 +61,7 @@ struct BodyWeightChart: View {
                 }
             }
         }
+        .onChange(of: mode) { _, _ in selectedDate = nil }
     }
 
     // MARK: - Data
@@ -105,14 +115,40 @@ struct BodyWeightChart: View {
                     Text(String(format: "%.1f kg", point.value))
                         .font(.title2.weight(.bold))
                         .monospacedDigit()
-                    if mode == .weeklyAverage, let change = dayOverDayChange(at: point) {
-                        Text(gramsPerDay(change))
+                    if let rate = rangeRate {
+                        Text(rateText(rate))
                             .font(.subheadline.weight(.semibold))
                             .monospacedDigit()
-                            .foregroundStyle(change <= 0 ? FittrTheme.success : FittrTheme.warning)
+                            .foregroundStyle(rate.kgPerDay <= 0 ? FittrTheme.success : FittrTheme.warning)
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.7)
                     }
                 }
             }
+        }
+        .accessibilityElement(children: .combine)
+        .accessibilityIdentifier("bodyWeight.selection")
+    }
+
+    /// The same reading on one line, so the chart keeps the height.
+    private var compactHeader: some View {
+        let point = selectedPoint ?? points.last
+        return HStack(alignment: .firstTextBaseline, spacing: 10) {
+            if let point {
+                Text(String(format: "%.1f kg", point.value))
+                    .font(.title3.weight(.bold))
+                    .monospacedDigit()
+                if let rate = rangeRate {
+                    Text(rateText(rate))
+                        .font(.subheadline.weight(.semibold))
+                        .monospacedDigit()
+                        .foregroundStyle(rate.kgPerDay <= 0 ? FittrTheme.success : FittrTheme.warning)
+                }
+                Text(headerCaption(for: point))
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(.secondary)
+            }
+            Spacer(minLength: 0)
         }
         .accessibilityElement(children: .combine)
         .accessibilityIdentifier("bodyWeight.selection")
@@ -195,18 +231,19 @@ struct BodyWeightChart: View {
         }
         .chartXSelection(value: $selectedDate)
         .chartXAxis {
-            AxisMarks(values: .automatic(desiredCount: 4)) { _ in
+            AxisMarks(values: .automatic(desiredCount: fillsHeight ? 8 : 4)) { _ in
                 AxisGridLine().foregroundStyle(FittrTheme.hairline)
-                AxisValueLabel(format: .dateTime.month(.abbreviated).day())
+                AxisValueLabel(format: Self.axisDateFormat(for: points))
             }
         }
         .chartYAxis {
-            AxisMarks(position: .leading, values: .automatic(desiredCount: 5))
+            AxisMarks(position: .leading, values: .automatic(desiredCount: fillsHeight ? 6 : 5))
         }
         .chartYScale(domain: domain)
         // Belt and braces: nothing drawn in the plot can leave it.
         .chartPlotStyle { $0.clipped() }
-        .frame(height: 220)
+        .frame(height: fillsHeight ? nil : 220)
+        .frame(maxHeight: fillsHeight ? .infinity : nil)
         .accessibilityIdentifier("bodyWeight.chart")
     }
 
@@ -216,10 +253,6 @@ struct BodyWeightChart: View {
             if let week = WorkoutMath.recentChangePerDay(points, days: 7) {
                 Text("Last 7 days: \(gramsPerDay(week))")
             }
-            if let first = points.first, let last = points.last,
-               let overall = WorkoutMath.changePerDay(from: first, to: last) {
-                Text("Since \(first.date.formatted(.dateTime.day().month(.abbreviated))): \(gramsPerDay(overall))")
-            }
         }
         .font(.subheadline)
         .monospacedDigit()
@@ -227,11 +260,36 @@ struct BodyWeightChart: View {
 
     // MARK: - Helpers
 
-    /// Against the previous day's average, per day if days are missing between.
-    private func dayOverDayChange(at point: DatedValue) -> Double? {
-        let series = weeklyAverage
-        guard let index = series.firstIndex(of: point), index > 0 else { return nil }
-        return WorkoutMath.changePerDay(from: series[index - 1], to: point)
+    /// Day and month while the chart covers months; month and year once it
+    /// covers most of a year or more, where the day says nothing and a row of
+    /// "1 Jan" labels would not say which January.
+    static func axisDateFormat(for points: [DatedValue]) -> Date.FormatStyle {
+        guard let first = points.first?.date, let last = points.last?.date,
+              last.timeIntervalSince(first) > 300 * 86_400
+        else { return .dateTime.month(.abbreviated).day() }
+        return .dateTime.month(.abbreviated).year()
+    }
+
+    /// Average change per day across the time frame on screen, and how many
+    /// days that covers. Measured between the 7-day averages at each end in
+    /// both modes, so one heavy or light weigh-in at either end does not swing
+    /// it, and switching mode does not change the figure.
+    private var rangeRate: (kgPerDay: Double, days: Int)? {
+        Self.rangeRate(of: weeklyAverage, from: rangeStart)
+    }
+
+    static func rangeRate(of average: [DatedValue], from rangeStart: Date?) -> (kgPerDay: Double, days: Int)? {
+        let start = rangeStart.map { Calendar.current.startOfDay(for: $0) } ?? .distantPast
+        let visible = average.filter { $0.date >= start }
+        guard let first = visible.first, let last = visible.last,
+              let perDay = WorkoutMath.changePerDay(from: first, to: last)
+        else { return nil }
+        let days = Int((last.date.timeIntervalSince(first.date) / 86_400).rounded())
+        return days >= 1 ? (perDay, days) : nil
+    }
+
+    private func rateText(_ rate: (kgPerDay: Double, days: Int)) -> String {
+        "\(gramsPerDay(rate.kgPerDay)) over \(rate.days) \(rate.days == 1 ? "day" : "days")"
     }
 
     private func gramsPerDay(_ kgPerDay: Double) -> String {

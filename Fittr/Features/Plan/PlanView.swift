@@ -3,7 +3,8 @@ import SwiftUI
 
 struct PlanView: View {
     @Environment(\.modelContext) private var modelContext
-    @Query(sort: \WorkoutTemplate.weekdayRaw) private var templates: [WorkoutTemplate]
+    @Query(sort: \WorkoutTemplate.weekdayRaw) private var allTemplates: [WorkoutTemplate]
+    private var templates: [WorkoutTemplate] { allTemplates.filter { !$0.isOffPlan } }
     @State private var weekItems: [ScheduledWorkout] = []
     @State private var editing: ScheduledWorkout?
     @State private var duplicating: WorkoutTemplate?

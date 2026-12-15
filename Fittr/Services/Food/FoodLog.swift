@@ -11,6 +11,8 @@ enum FoodLog {
         var notes: String = ""
         var newPhotoJPEG: Data?
         var removePhoto = false
+        /// Calories typed by hand. `nil` leaves estimating to Claude.
+        var manualKcal: Double?
     }
 
     /// An entry has to say something: a photo, a description, or both.
@@ -59,10 +61,42 @@ enum FoodLog {
             .sorted { $0.day > $1.day }
     }
 
+    /// Writes an automatic estimate onto an entry.
+    static func apply(_ estimate: FoodEstimate, to entry: FoodEntry) {
+        entry.estimatedKcal = estimate.kcal
+        entry.kcalLow = estimate.kcalLow
+        entry.kcalHigh = estimate.kcalHigh
+        entry.proteinGrams = estimate.proteinGrams
+        entry.estimateBasis = estimate.basis
+        entry.estimateSourceRaw = FoodEstimateSource.claude.rawValue
+    }
+
+    private static func clearEstimate(of entry: FoodEntry) {
+        entry.estimatedKcal = nil
+        entry.kcalLow = nil
+        entry.kcalHigh = nil
+        entry.proteinGrams = nil
+        entry.estimateBasis = ""
+        entry.estimateSourceRaw = ""
+    }
+
     private static func apply(_ draft: Draft, to entry: FoodEntry, photos: FoodPhotoStore) {
+        let summary = draft.summary.trimmingCharacters(in: .whitespacesAndNewlines)
+        let notes = draft.notes.trimmingCharacters(in: .whitespacesAndNewlines)
+        let contentChanged = summary != entry.summary || notes != entry.notes
+            || draft.newPhotoJPEG != nil || (draft.removePhoto && entry.photoFileName != nil)
+        if let manual = draft.manualKcal {
+            clearEstimate(of: entry)
+            entry.estimatedKcal = manual
+            entry.estimateSourceRaw = FoodEstimateSource.manual.rawValue
+        } else if entry.estimateSource == .manual || contentChanged {
+            // The hand figure was withdrawn, or the estimate describes food the
+            // entry no longer says: either way it is due a fresh one.
+            clearEstimate(of: entry)
+        }
         entry.eatenAt = draft.eatenAt
-        entry.summary = draft.summary.trimmingCharacters(in: .whitespacesAndNewlines)
-        entry.notes = draft.notes.trimmingCharacters(in: .whitespacesAndNewlines)
+        entry.summary = summary
+        entry.notes = notes
         if let jpeg = draft.newPhotoJPEG {
             // Write the new file before letting go of the old one, so a failed
             // write leaves the entry with the photo it already had.

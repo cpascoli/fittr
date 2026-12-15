@@ -30,4 +30,4 @@ If signing fails on a free Personal Team:
 
 ## Info.plist usage strings
 
-All strings explain that access is optional and that data stays on device. See `Fittr/Info.plist`.
+All strings explain that access is optional and that data stays on device. The one exception is opt-in: with a Claude API key saved, food photos and descriptions are sent to Anthropic for a calorie estimate. See `Fittr/Info.plist`.

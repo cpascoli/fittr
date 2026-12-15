@@ -181,6 +181,10 @@ final class WorkoutTemplate {
         exercises.sorted { $0.order < $1.order }
     }
 
+    /// True for the stand-alone walk, which is only ever swapped in for a day
+    /// and never scheduled or listed with the weekly plan.
+    var isOffPlan: Bool { id == SeedID.walkSwap }
+
     init(
         id: UUID = UUID(),
         name: String,

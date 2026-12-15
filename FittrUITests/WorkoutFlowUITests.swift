@@ -147,10 +147,139 @@ final class WorkoutFlowUITests: XCTestCase {
         keep(app, "food-log")
         row.tap()
         XCTAssertTrue(app.navigationBars["Edit entry"].waitForExistence(timeout: 5))
+        keep(app, "food-edit")
+    }
+
+    /// A logged meal gets its calories and moves the day's balance, and the
+    /// day page breaks the balance down.
+    func testLoggedFoodCountsAgainstTheDay() throws {
+        let app = XCUIApplication()
+        app.launchArguments = ["--uitesting", "--reset-store"]
+        app.launch()
+
+        let left = app.staticTexts["energy.left"]
+        XCTAssertTrue(left.waitForExistence(timeout: 8))
+        // Nothing eaten: the seeded profile is 97 kg, 6 kg over the weight the
+        // 1,750 resting figure is for, so resting is 1,810; less the 500 target.
+        XCTAssertEqual(left.label, "1,310")
+
+        app.buttons["today.foodDescribe"].tap()
+        let summary = app.descendants(matching: .any)["food.summary"]
+        XCTAssertTrue(summary.waitForExistence(timeout: 5))
+        summary.tap()
+        summary.typeText("Pad thai")
+        app.buttons["food.save"].tap()
+
+        // The test estimator answers 400 kcal, a tenth of which is digestion.
+        let updated = expectation(for: NSPredicate(format: "label == %@", "950"), evaluatedWith: left)
+        XCTAssertEqual(XCTWaiter.wait(for: [updated], timeout: 8), .completed)
+        keep(app, "energy-today")
+
+        app.buttons["today.energy"].tap()
+        XCTAssertTrue(app.staticTexts["Resting"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts["Pad thai"].exists)
+        keep(app, "energy-day")
+
+        // History shows the same day: the meal, and the day's energy in a line.
+        app.navigationBars.buttons.firstMatch.tap()
+        app.tabBars.buttons["History"].tap()
+        XCTAssertTrue(app.staticTexts["history.month"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["history.food"].firstMatch.waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts["No workout this day."].exists)
+        keep(app, "history")
+        app.buttons["history.previousMonth"].tap()
+        XCTAssertTrue(app.staticTexts["No food logged this day."].waitForExistence(timeout: 5))
+        keep(app, "history-previous-month")
+    }
+
+    /// The next workout can be swapped for another from Today, and swapped back.
+    func testSwappingTheNextWorkoutFromToday() throws {
+        let app = XCUIApplication()
+        app.launchArguments = ["--uitesting", "--reset-store"]
+        app.launch()
+
+        let name = app.staticTexts["today.nextName"]
+        XCTAssertTrue(name.waitForExistence(timeout: 8))
+        // On a rest day the card has nothing to swap; the unit tests cover the rule.
+        let swap = app.buttons["today.swap"]
+        try XCTSkipUnless(swap.waitForExistence(timeout: 3), "Next card is a rest day")
+        let planned = name.label
+
+        swap.tap()
+        let sheet = app.sheets.firstMatch
+        XCTAssertTrue(sheet.waitForExistence(timeout: 5))
+        keep(app, "swap-choices")
+        let choice = sheet.buttons.element(boundBy: 0)
+        let chosen = choice.label
+        choice.tap()
+        let changed = expectation(for: NSPredicate(format: "label == %@", chosen), evaluatedWith: name)
+        XCTAssertEqual(XCTWaiter.wait(for: [changed], timeout: 5), .completed)
+        XCTAssertTrue(app.staticTexts["Instead of \(planned), this once."].exists)
+        keep(app, "swap-done")
+
+        swap.tap()
+        app.sheets.firstMatch.buttons["Back to \(planned)"].tap()
+        let restored = expectation(for: NSPredicate(format: "label == %@", planned), evaluatedWith: name)
+        XCTAssertEqual(XCTWaiter.wait(for: [restored], timeout: 5), .completed)
+    }
+
+    /// The profile opens from Today and holds what is about the person;
+    /// Settings no longer has it.
+    func testProfileOpensFromToday() throws {
+        let app = XCUIApplication()
+        app.launchArguments = ["--uitesting", "--reset-store"]
+        app.launch()
+
+        let profile = app.buttons["today.profile"]
+        XCTAssertTrue(profile.waitForExistence(timeout: 8))
+        profile.tap()
+        XCTAssertTrue(app.navigationBars["Profile"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts["BMI now"].exists)
+        keep(app, "profile")
+        app.swipeUp()
+        XCTAssertTrue(app.descendants(matching: .any)["profile.resting"].waitForExistence(timeout: 3))
+        keep(app, "profile-energy")
+        app.buttons["Done"].tap()
+
+        app.tabBars.buttons["Settings"].tap()
+        XCTAssertTrue(app.navigationBars.firstMatch.waitForExistence(timeout: 5))
+        XCTAssertFalse(app.staticTexts["Edit profile"].exists)
+    }
+
+    /// Analytics is the one screen that turns: on its side it is the
+    /// body-weight chart alone, and every other screen stays upright.
+    func testBodyWeightChartFillsTheScreenInLandscape() throws {
+        let app = XCUIApplication()
+        app.launchArguments = ["--uitesting", "--reset-store"]
+        app.launch()
+        defer { XCUIDevice.shared.orientation = .portrait }
+
+        let analytics = app.tabBars.buttons["Analytics"]
+        XCTAssertTrue(analytics.waitForExistence(timeout: 8))
+        analytics.tap()
+        XCTAssertTrue(app.navigationBars["Analytics"].waitForExistence(timeout: 5))
+
+        XCUIDevice.shared.orientation = .landscapeLeft
+        let average = app.buttons["7-day average"]
+        XCTAssertTrue(average.waitForExistence(timeout: 5))
+        XCTAssertFalse(app.tabBars.firstMatch.exists)
+        XCTAssertTrue(app.buttons["1 year"].exists)
+        XCTAssertGreaterThan(app.windows.firstMatch.frame.width, app.windows.firstMatch.frame.height)
+        average.tap()
+        keep(app, "weight-landscape")
+
+        XCUIDevice.shared.orientation = .portrait
+        XCTAssertTrue(app.tabBars.buttons["Today"].waitForExistence(timeout: 5))
+        app.tabBars.buttons["Today"].tap()
+        XCUIDevice.shared.orientation = .landscapeLeft
+        XCTAssertTrue(app.staticTexts["energy.left"].waitForExistence(timeout: 5))
+        XCTAssertGreaterThan(app.windows.firstMatch.frame.height, app.windows.firstMatch.frame.width)
     }
 
     private func keep(_ app: XCUIApplication, _ name: String) {
-        let attachment = XCTAttachment(screenshot: app.screenshot())
+        // The whole screen, not the app's window: a window screenshot taken in
+        // landscape comes out cropped to the portrait frame.
+        let attachment = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
         attachment.name = name
         attachment.lifetime = .keepAlways
         add(attachment)

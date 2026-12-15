@@ -16,13 +16,6 @@ struct SettingsView: View {
         NavigationStack {
             Form {
                 if let profile = profiles.first {
-                    Section("Profile") {
-                        NavigationLink("Edit profile") {
-                            ProfileSettingsView(profile: profile)
-                        }
-                        LabeledContent("Age", value: "\(profile.ageYears)")
-                        LabeledContent("Height", value: "\(Int(profile.heightCm)) cm")
-                    }
                     Section("Units") {
                         Picker("Lifting weights", selection: Bindable(profile).liftingUnits) {
                             ForEach(UnitSystem.allCases) { system in
@@ -52,6 +45,11 @@ struct SettingsView: View {
                         Toggle("Rest timer sound / notification", isOn: Bindable(current).restRemindersEnabled)
                         Stepper("Default pool length \(Int(current.defaultPoolLengthMeters)) m", value: Bindable(current).defaultPoolLengthMeters, in: 15...50, step: 5)
                         DefaultStartTimeRows(settings: current)
+                    }
+                    Section("Food") {
+                        NavigationLink("Energy and calories") {
+                            EnergySettingsView(settings: current)
+                        }
                     }
                     Section("Notifications") {
                         Toggle("Workout reminders", isOn: Bindable(current).workoutRemindersEnabled)
@@ -123,7 +121,7 @@ struct SettingsView: View {
                         Button("Allow Music library access") {
                             Task { await connectMusic() }
                         }
-                        ForEach(templates.filter { $0.type.isTrainable }, id: \.id) { template in
+                        ForEach(templates.filter { $0.type.isTrainable && !$0.isOffPlan }, id: \.id) { template in
                             NavigationLink("Tracks for \(template.weekday.shortTitle) \(template.name)") {
                                 WorkoutMusicSetupView(template: template)
                             }
@@ -143,7 +141,7 @@ struct SettingsView: View {
                 }
                 Section("About") {
                     LabeledContent("App", value: "Fittr")
-                    Text("Local-first. No account. No analytics SDK. No health data is uploaded.")
+                    Text("Local-first. No account. No analytics SDK. No health data is uploaded. Food photos and descriptions go to Claude for a calorie estimate only if you add an API key.")
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 }

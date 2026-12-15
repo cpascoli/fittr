@@ -6,7 +6,7 @@ enum ScheduleService {
 
     static func ensureUpcomingSchedule(in context: ModelContext, now: Date = .now) throws {
         let settings = try fetchSettings(in: context)
-        let templates = try context.fetch(FetchDescriptor<WorkoutTemplate>())
+        let templates = try context.fetch(FetchDescriptor<WorkoutTemplate>()).filter { !$0.isOffPlan }
         guard !templates.isEmpty else { return }
 
         // A moved workout occupies both the day it is on and the day it came from.
@@ -16,6 +16,15 @@ enum ScheduleService {
         let existing = try context.fetch(FetchDescriptor<ScheduledWorkout>())
         var existingKeys = Set(existing.map { scheduleKey(templateID: $0.template?.id, date: $0.scheduledStart) })
         for item in existing {
+            // A swapped slot still stands in for the workout the plan had there,
+            // on the day it is on and on the day it came from. Otherwise the
+            // backfill would put the planned one back beside its replacement.
+            if let planned = item.replacedTemplateId {
+                existingKeys.insert(scheduleKey(templateID: planned, date: item.scheduledStart))
+                if let origin = item.rescheduledFrom {
+                    existingKeys.insert(scheduleKey(templateID: planned, date: origin))
+                }
+            }
             guard let origin = item.rescheduledFrom else { continue }
             existingKeys.insert(scheduleKey(templateID: item.template?.id, date: origin))
         }
@@ -141,6 +150,72 @@ enum ScheduleService {
         let components = Calendar.current.dateComponents([.hour, .minute], from: item.scheduledStart)
         let target = DateHelpers.applying(hour: components.hour, minute: components.minute, to: now)
         try reschedule(item, to: target, in: context)
+    }
+
+    /// Swaps what one dated slot holds for another workout from the plan. Only
+    /// that date changes: the plan, and the same weekday in later weeks, stay as
+    /// they were. Swapping back to the planned workout clears the marker.
+    static func replace(_ item: ScheduledWorkout, with template: WorkoutTemplate, in context: ModelContext) throws {
+        guard item.status != .completed, let current = item.template, current.id != template.id else { return }
+        if template.id == item.replacedTemplateId {
+            item.replacedTemplateId = nil
+        } else if item.replacedTemplateId == nil {
+            item.replacedTemplateId = current.id
+        }
+        item.template = template
+        try context.save()
+    }
+
+    /// What a slot can be swapped to: the workout it was planned as, if it has
+    /// been swapped already, then each other kind of workout in the plan once.
+    /// The plan holds one template per weekday, so the same workout on two days
+    /// would otherwise be offered twice.
+    static func replacementChoices(for item: ScheduledWorkout, in context: ModelContext) throws -> [WorkoutTemplate] {
+        let templates = try context.fetch(FetchDescriptor<WorkoutTemplate>())
+            .filter { $0.type.isTrainable && !$0.isOffPlan }
+            .sorted { $0.weekday.rawValue < $1.weekday.rawValue }
+        var choices: [WorkoutTemplate] = []
+        var names: Set<String> = [item.template?.name ?? ""]
+        if let planned = templates.first(where: { $0.id == item.replacedTemplateId }), names.insert(planned.name).inserted {
+            choices.append(planned)
+        }
+        for template in templates where names.insert(template.name).inserted {
+            choices.append(template)
+        }
+        // A walk is always on offer, whatever the plan holds.
+        let walk = try walkTemplate(in: context)
+        if names.insert(walk.name).inserted {
+            choices.append(walk)
+        }
+        return choices
+    }
+
+    /// The stand-alone walk, made the first time it is needed. It counts as
+    /// recovery: Apple Health already credits the steps, so logging it as
+    /// cardio would count the same energy twice.
+    static func walkTemplate(in context: ModelContext) throws -> WorkoutTemplate {
+        let id = SeedID.walkSwap
+        if let existing = try context.fetch(FetchDescriptor<WorkoutTemplate>(predicate: #Predicate { $0.id == id })).first {
+            return existing
+        }
+        let walkingID = SeedID.walking
+        let walking = try context.fetch(FetchDescriptor<ExerciseDefinition>(predicate: #Predicate { $0.id == walkingID })).first
+        let template = WorkoutTemplate(
+            id: id,
+            name: "Walk",
+            type: .recovery,
+            estimatedDurationMinutes: 60,
+            notes: "An easy walk in place of the planned workout.",
+            weekday: .monday,
+            isOptionalDay: true
+        )
+        if let walking {
+            template.exercises = [
+                WorkoutTemplateExercise(order: 0, targetSets: 1, targetDurationSeconds: 3600, targetRestSeconds: 0, template: template, exercise: walking),
+            ]
+        }
+        context.insert(template)
+        return template
     }
 
     static func markSkipped(_ item: ScheduledWorkout, in context: ModelContext) throws {

@@ -19,7 +19,7 @@ All identifiers are UUIDs. Display names are never keys.
 | `MusicAssignment` | Local Music-library persistent ID at workout or exercise scope |
 | `BodyWeightEntry` | Manual (or later Health-reconciled) weight points |
 | `DailyActivity` | One day of steps, distance and active energy from Apple Health |
-| `FoodEntry` | One thing eaten: time, description, notes, photo file name |
+| `FoodEntry` | One thing eaten: time, description, notes, photo file name, and its calorie estimate (Claude's, with a range, or a figure typed by hand) |
 | `PersonalRecord` | Conservative PR history |
 | `HealthMetricReference` | Reserved for HealthKit reconciliation |
 

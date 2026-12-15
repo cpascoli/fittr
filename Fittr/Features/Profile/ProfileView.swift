@@ -1,10 +1,13 @@
 import SwiftData
 import SwiftUI
 
-struct ProfileSettingsView: View {
+/// Everything about the person, as opposed to the app: body measurements,
+/// weigh-ins, and the two numbers the energy balance is built on.
+struct ProfileView: View {
     @Bindable var profile: UserProfile
     @Environment(\.modelContext) private var modelContext
     @Query(sort: \BodyWeightEntry.recordedAt, order: .reverse) private var weights: [BodyWeightEntry]
+    @Query(sort: \AppSettings.createdAt) private var settingsRows: [AppSettings]
     @State private var newWeight = ""
     @State private var newWeightDate = Date.now
     @State private var editing: BodyWeightEntry?
@@ -33,6 +36,19 @@ struct ProfileSettingsView: View {
                 onIncrement: { adjustTarget(1) },
                 onDecrement: { adjustTarget(-1) }
             )
+            if let bmi = profile.bmi(atWeightKg: profile.currentWeightKg) {
+                Section {
+                    LabeledContent("BMI now", value: String(format: "%.1f", bmi))
+                    if let atTarget = profile.bmi(atWeightKg: profile.targetWeightKg) {
+                        LabeledContent("BMI at target", value: String(format: "%.1f", atTarget))
+                    }
+                } footer: {
+                    Text("Weight for height. 18.5 to 24.9 is the range called healthy. It cannot tell muscle from fat.")
+                }
+            }
+            if let settings = settingsRows.first {
+                energySection(settings)
+            }
             Section("Log body weight") {
                 TextField("Weight \(UnitConversion.weightUnitLabel(units))", text: $newWeight)
                     .keyboardType(.decimalPad)
@@ -95,6 +111,57 @@ struct ProfileSettingsView: View {
         .onDisappear {
             profile.updatedAt = .now
             try? modelContext.save()
+        }
+    }
+
+    /// Resting burn as it applies today. The stored figure belongs to the
+    /// weight it was set at and is moved 10 kcal per kilo since, so what is
+    /// shown and edited here is the moved figure; editing re-anchors it.
+    private func restingNow(_ settings: AppSettings) -> Binding<Double> {
+        Binding(
+            get: {
+                let moved = settings.restingKcalPerDay
+                    + EnergyEngine.restingKcalPerKg * (profile.currentWeightKg - settings.restingReferenceWeightKg)
+                return (moved / 10).rounded() * 10
+            },
+            set: {
+                settings.restingKcalPerDay = $0
+                settings.restingReferenceWeightKg = profile.currentWeightKg
+            }
+        )
+    }
+
+    @ViewBuilder
+    private func energySection(_ settings: AppSettings) -> some View {
+        let resting = restingNow(settings)
+        Section {
+            Stepper("Resting burn \(Int(resting.wrappedValue)) kcal", value: resting, in: 1000...3000, step: 10)
+                .accessibilityIdentifier("profile.resting")
+            Picker("Compare with formula for", selection: Bindable(profile).formulaSex) {
+                Text("Not set").tag(FormulaSex?.none)
+                ForEach(FormulaSex.allCases) { sex in
+                    Text(sex.title).tag(FormulaSex?.some(sex))
+                }
+            }
+            if let sex = profile.formulaSex {
+                let formula = EnergyEngine.mifflinStJeorKcal(
+                    weightKg: profile.currentWeightKg,
+                    heightCm: profile.heightCm,
+                    ageYears: profile.ageYears,
+                    sex: sex
+                )
+                LabeledContent("Textbook formula", value: "\(EnergyFormatting.kcal(formula)) kcal")
+            }
+            Stepper(
+                "Target deficit \(Int(settings.targetDeficitKcal)) kcal",
+                value: Bindable(settings).targetDeficitKcal,
+                in: 0...1000,
+                step: 50
+            )
+        } header: {
+            Text("Energy")
+        } footer: {
+            Text("Resting burn (BMR) is what your body uses in a day doing nothing. Yours was worked out from your weight change and follows your weight by about 10 kcal a kilo. The textbook formula is what is typical for your size and age, for comparison. A 500 kcal deficit is about half a kilo a week.")
         }
     }
 

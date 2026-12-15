@@ -16,6 +16,8 @@ struct FoodEditorRequest: Identifiable {
     /// `nil` logs something new.
     var entry: FoodEntry?
     var start: Start = .none
+    /// When a new entry should default to, for logging against a past day.
+    var eatenAt: Date?
 }
 
 /// Logs or edits one thing eaten: a photo, a description, or both, with the
@@ -30,17 +32,21 @@ struct FoodEntryEditor: View {
     @State private var showingCamera = false
     @State private var timeCameFromPhoto = false
     @State private var saveError: String?
+    @State private var manualKcalText: String
     @FocusState private var summaryFocused: Bool
 
     init(request: FoodEditorRequest) {
         self.request = request
         var draft = FoodLog.Draft()
+        if let eatenAt = request.eatenAt { draft.eatenAt = eatenAt }
         if let entry = request.entry {
             draft.eatenAt = entry.eatenAt
             draft.summary = entry.summary
             draft.notes = entry.notes
         }
         _draft = State(initialValue: draft)
+        let manual = request.entry.flatMap { $0.estimateSource == .manual ? $0.estimatedKcal : nil }
+        _manualKcalText = State(initialValue: manual.map { String(Int($0)) } ?? "")
     }
 
     private var entry: FoodEntry? { request.entry }
@@ -102,6 +108,24 @@ struct FoodEntryEditor: View {
                     TextField("Portion, context, anything worth knowing", text: $draft.notes, axis: .vertical)
                         .lineLimit(2...6)
                         .accessibilityIdentifier("food.notes")
+                }
+
+                Section {
+                    if let entry, entry.estimateSource == .claude, let estimate = EnergyFormatting.entryKcal(entry) {
+                        LabeledContent("Claude's estimate", value: estimate)
+                        if !entry.estimateBasis.isEmpty {
+                            Text(entry.estimateBasis)
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                        }
+                    }
+                    TextField("Your own figure, in kcal", text: $manualKcalText)
+                        .keyboardType(.numberPad)
+                        .accessibilityIdentifier("food.kcal")
+                } header: {
+                    Text("Calories")
+                } footer: {
+                    Text("Leave empty to have Claude estimate from the photo and description. A figure typed here is kept as it is.")
                 }
 
                 if let saveError {
@@ -183,11 +207,18 @@ struct FoodEntryEditor: View {
 
     private func save() {
         do {
+            var draft = draft
+            draft.manualKcal = Double(manualKcalText).flatMap { $0 >= 0 ? $0 : nil }
+            let saved: FoodEntry
             if let entry {
                 try FoodLog.update(entry, with: draft, in: modelContext)
+                saved = entry
             } else {
-                try FoodLog.add(draft, in: modelContext)
+                saved = try FoodLog.add(draft, in: modelContext)
             }
+            // Runs on after the sheet has gone; the figure appears when it lands.
+            let context = modelContext
+            Task { await FittrDependencies.shared.foodEstimation.estimate(saved, in: context) }
             dismiss()
         } catch {
             saveError = "Couldn't save: \(error.localizedDescription)"

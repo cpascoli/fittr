@@ -83,6 +83,12 @@ struct FoodEntryRow: View {
                         .foregroundStyle(.secondary)
                         .multilineTextAlignment(.leading)
                 }
+                if let kcal = EnergyFormatting.entryKcal(entry) {
+                    Text(kcal)
+                        .font(.caption.weight(.semibold))
+                        .monospacedDigit()
+                        .foregroundStyle(FittrTheme.accent)
+                }
             }
             Spacer(minLength: 0)
         }

@@ -14,6 +14,8 @@ struct TodayView: View {
 
     @Binding var presentedSession: WorkoutSession?
     @State private var sessionPendingDiscard: WorkoutSession?
+    @State private var showingProfile = false
+    @State private var itemToSwap: ScheduledWorkout?
 
     var body: some View {
         NavigationStack {
@@ -24,6 +26,7 @@ struct TodayView: View {
                     }
                     // Above the workout: food is logged several times a day,
                     // a workout is started a few times a week.
+                    EnergyTodayCard()
                     FoodTodayCard()
                     nextWorkoutCard
                     weekCard
@@ -36,6 +39,47 @@ struct TodayView: View {
             }
             .background(FittrTheme.backgroundGradient.ignoresSafeArea())
             .navigationTitle("Today")
+            .toolbar {
+                if profiles.first != nil {
+                    ToolbarItem(placement: .topBarTrailing) {
+                        Button {
+                            showingProfile = true
+                        } label: {
+                            Label("Profile", systemImage: "person.crop.circle")
+                        }
+                        .accessibilityIdentifier("today.profile")
+                    }
+                }
+            }
+            .confirmationDialog(
+                "Do something else this time?",
+                isPresented: Binding(
+                    get: { itemToSwap != nil },
+                    set: { if !$0 { itemToSwap = nil } }
+                ),
+                titleVisibility: .visible,
+                presenting: itemToSwap
+            ) { item in
+                ForEach(swapChoices(for: item), id: \.id) { template in
+                    Button(template.id == item.replacedTemplateId ? "Back to \(template.name)" : template.name) {
+                        swap(item, to: template)
+                    }
+                }
+            } message: { _ in
+                Text("Only this day changes. Your weekly plan stays as it is.")
+            }
+            .sheet(isPresented: $showingProfile) {
+                if let profile = profiles.first {
+                    NavigationStack {
+                        ProfileView(profile: profile)
+                            .toolbar {
+                                ToolbarItem(placement: .confirmationAction) {
+                                    Button("Done") { showingProfile = false }
+                                }
+                            }
+                    }
+                }
+            }
             .onAppear { FittrDependencies.shared.attach(context: modelContext) }
             .confirmationDialog(
                 "Discard this unfinished workout?",
@@ -180,6 +224,16 @@ struct TodayView: View {
                             WorkoutMusicSetupView(template: template)
                         }
                         .buttonStyle(SecondaryGymButtonStyle(compact: true))
+                        Button("Swap") {
+                            itemToSwap = item
+                        }
+                        .buttonStyle(SecondaryGymButtonStyle(compact: true))
+                        .accessibilityIdentifier("today.swap")
+                    }
+                    if let planned = plannedName(for: item) {
+                        Text("Instead of \(planned), this once.")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
                     }
                 } else {
                     Text("Nothing structured today. Rest counts as training.")
@@ -437,6 +491,27 @@ struct TodayView: View {
             presentedSession = nil
         }
         try? WorkoutSessionDeletionService.delete(session, in: modelContext)
+    }
+
+    private func swapChoices(for item: ScheduledWorkout) -> [WorkoutTemplate] {
+        (try? ScheduleService.replacementChoices(for: item, in: modelContext)) ?? []
+    }
+
+    /// The workout the plan had in this slot, when it has been swapped.
+    private func plannedName(for item: ScheduledWorkout) -> String? {
+        guard item.replacedTemplateId != nil else { return nil }
+        return swapChoices(for: item).first { $0.id == item.replacedTemplateId }?.name
+    }
+
+    private func swap(_ item: ScheduledWorkout, to template: WorkoutTemplate) {
+        try? ScheduleService.replace(item, with: template, in: modelContext)
+        itemToSwap = nil
+        // The calendar event and reminder carry the workout's name.
+        let context = modelContext
+        Task {
+            await CalendarSyncService.reconcile(in: context)
+            await WorkoutReminderService.reconcile(in: context)
+        }
     }
 
     private func start(template: WorkoutTemplate, scheduled: ScheduledWorkout?) {

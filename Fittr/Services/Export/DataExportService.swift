@@ -20,6 +20,11 @@ struct FoodEntryDTO: Codable, Sendable {
     var summary: String
     var notes: String
     var photoFileName: String?
+    var estimatedKcal: Double?
+    var kcalLow: Double?
+    var kcalHigh: Double?
+    var proteinGrams: Double?
+    var estimateSource: String?
 }
 
 struct ProfileDTO: Codable, Sendable {
@@ -164,7 +169,12 @@ enum DataExportService {
                     eatenAt: $0.eatenAt,
                     summary: $0.summary,
                     notes: $0.notes,
-                    photoFileName: $0.photoFileName
+                    photoFileName: $0.photoFileName,
+                    estimatedKcal: $0.estimatedKcal,
+                    kcalLow: $0.kcalLow,
+                    kcalHigh: $0.kcalHigh,
+                    proteinGrams: $0.proteinGrams,
+                    estimateSource: $0.estimateSource?.rawValue
                 )
             }
         )
@@ -354,7 +364,7 @@ enum DataExportService {
     }
 
     private static func foodCSV(_ entries: [FoodEntryDTO]) -> String {
-        var rows = ["entry_id,eaten_at,description,notes,photo_file"]
+        var rows = ["entry_id,eaten_at,description,notes,photo_file,kcal,kcal_low,kcal_high,protein_g,estimate_source"]
         rows += entries.map { entry in
             [
                 entry.id.uuidString,
@@ -362,6 +372,11 @@ enum DataExportService {
                 csv(entry.summary),
                 csv(entry.notes),
                 entry.photoFileName ?? "",
+                entry.estimatedKcal.map { String(Int($0)) } ?? "",
+                entry.kcalLow.map { String(Int($0)) } ?? "",
+                entry.kcalHigh.map { String(Int($0)) } ?? "",
+                entry.proteinGrams.map { String(Int($0)) } ?? "",
+                entry.estimateSource ?? "",
             ].joined(separator: ",")
         }
         return rows.joined(separator: "\n")

@@ -10,6 +10,7 @@ final class FittrDependencies {
     var music: any MusicServicing = MusicService()
     var notifications: any NotificationServicing = NotificationService()
     var haptics: any HapticServicing = HapticService()
+    let foodEstimation = FoodEstimationService()
     var modelContext: ModelContext?
     var settings: AppSettings?
 
@@ -27,5 +28,6 @@ final class FittrDependencies {
         music = MockMusicService()
         notifications = MockNotificationService()
         haptics = MockHapticService()
+        foodEstimation.estimator = MockFoodEstimator()
     }
 }

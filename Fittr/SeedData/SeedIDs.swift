@@ -29,5 +29,9 @@ enum SeedID {
     static let saturdayOptional = UUID(uuidString: "22222222-2222-2222-2222-222222222006")!
     static let sundayRest = UUID(uuidString: "22222222-2222-2222-2222-222222222007")!
 
+    /// A walk offered when swapping a day's workout. It belongs to no weekday,
+    /// so the plan never schedules it by itself.
+    static let walkSwap = UUID(uuidString: "22222222-2222-2222-2222-222222222101")!
+
     static let recurrenceGroup = UUID(uuidString: "33333333-3333-3333-3333-333333333001")!
 }

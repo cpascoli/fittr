@@ -1,8 +1,36 @@
 import SwiftData
 import SwiftUI
 
+/// Which way up the app may be. The project allows landscape so that one
+/// screen can use it; this holds every other screen to portrait.
+@MainActor
+enum InterfaceOrientation {
+    private(set) static var landscapeAllowed = false
+
+    static func allowLandscape(_ allowed: Bool) {
+        guard allowed != landscapeAllowed else { return }
+        landscapeAllowed = allowed
+        // Ask UIKit to look again; turning it off also rotates the screen back.
+        for case let scene as UIWindowScene in UIApplication.shared.connectedScenes {
+            for window in scene.windows {
+                window.rootViewController?.setNeedsUpdateOfSupportedInterfaceOrientations()
+            }
+        }
+    }
+}
+
+final class FittrAppDelegate: NSObject, UIApplicationDelegate {
+    func application(
+        _ application: UIApplication,
+        supportedInterfaceOrientationsFor window: UIWindow?
+    ) -> UIInterfaceOrientationMask {
+        InterfaceOrientation.landscapeAllowed ? .allButUpsideDown : .portrait
+    }
+}
+
 @main
 struct FittrApp: App {
+    @UIApplicationDelegateAdaptor(FittrAppDelegate.self) private var appDelegate
     @State private var presentedSession: WorkoutSession?
     @State private var storeState: StoreState
 

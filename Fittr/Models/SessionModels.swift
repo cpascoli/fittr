@@ -15,6 +15,10 @@ final class ScheduledWorkout {
     /// after Thu → Fri → Sat this still reads Thursday, which is the day that was
     /// actually planned. `nil` means the workout is on its original day.
     var rescheduledFrom: Date?
+    /// The template the plan had here before it was swapped for another one,
+    /// for this date only. `nil` means the slot holds what was planned.
+    /// Optional so the store migrates; see `FittrSchema`.
+    var replacedTemplateId: UUID?
     var template: WorkoutTemplate?
     var completedSession: WorkoutSession?
 

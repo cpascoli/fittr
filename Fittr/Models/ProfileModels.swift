@@ -15,8 +15,23 @@ final class UserProfile {
     ///
     /// Storage is always kilograms; this only affects display and entry.
     var preferredUnitsRaw: String
+    /// `FormulaSex` raw value, or empty when not chosen. Only used to pick
+    /// which textbook equation the resting burn is compared against.
+    /// Defaulted so the store migrates; see `FittrSchema`.
+    var formulaSexRaw: String = ""
     var createdAt: Date
     var updatedAt: Date
+
+    var formulaSex: FormulaSex? {
+        get { FormulaSex(rawValue: formulaSexRaw) }
+        set { formulaSexRaw = newValue?.rawValue ?? "" }
+    }
+
+    /// Body mass index: weight for height. `nil` without a height.
+    func bmi(atWeightKg weightKg: Double) -> Double? {
+        let metres = heightCm / 100
+        return metres > 0 ? weightKg / (metres * metres) : nil
+    }
 
     var liftingUnits: UnitSystem {
         get { UnitSystem(rawValue: preferredUnitsRaw) ?? .metric }
@@ -74,6 +89,18 @@ final class AppSettings {
     /// store across the migration; see `FittrSchema` on keeping changes additive.
     var healthImportEnabled: Bool = false
     var healthLastSyncAt: Date?
+    /// Resting burn (BMR) in kcal a day at `restingReferenceWeightKg`. The
+    /// starting figure is the estimate made from October to December 2026 of
+    /// weigh-ins; it is editable in Settings. Defaulted so the store migrates.
+    var restingKcalPerDay: Double = 1750
+    /// Body weight the resting figure was set at. Resting burn is moved by
+    /// about 10 kcal for each kilo of difference from it.
+    var restingReferenceWeightKg: Double = 91
+    /// How far below the day's burn to aim to eat.
+    var targetDeficitKcal: Double = 500
+    /// What to assume was eaten on a past day with nothing logged, until there
+    /// are enough logged days to average instead.
+    var assumedIntakeKcal: Double = 2000
     var preferredWorkoutHour: Int?
     var preferredWorkoutMinute: Int?
     var defaultPoolLengthMeters: Double
@@ -246,4 +273,13 @@ final class PlannedExerciseLoad {
         self.createdAt = createdAt
         self.updatedAt = updatedAt
     }
+}
+
+/// The two versions of the Mifflin-St Jeor equation.
+enum FormulaSex: String, CaseIterable, Identifiable {
+    case female
+    case male
+
+    var id: String { rawValue }
+    var title: String { self == .female ? "Female" : "Male" }
 }
