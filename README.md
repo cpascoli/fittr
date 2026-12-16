@@ -2,6 +2,14 @@
 
 Personal gym companion for iPhone. Local-first, no account, no backend.
 
+<p align="center">
+  <img src="Docs/demo.gif" width="300" alt="Walkthrough of Fittr: logging a meal on Today, the day's energy balance, swapping today's workout for a walk, the History calendar, the body-weight chart, and logging the first set of a strength workout">
+</p>
+
+*Recorded in the iOS simulator with invented data, sped up 1.6×: logging a meal,
+the day's energy balance, swapping today's workout for a walk, a day in History,
+the body-weight chart, and the first set of a strength workout.*
+
 Fittr guides a workout in the gym, records sets and timestamps as they happen, keeps a weekly plan, charts progress, and optionally talks to Apple Health, Calendar, and the Music library on the iPhone.
 
 ## Install on iPhone 16 Pro (USB-C)
@@ -48,5 +56,8 @@ A bare `name=iPhone 16 Pro` does not resolve when several runtimes are installed
 ```bash
 xcodebuild -scheme Fittr -destination 'id=<UDID>' test
 ```
+
+`tools/record_demo.sh` replays the walkthrough in [`FittrUITests/DemoTour.swift`](FittrUITests/DemoTour.swift)
+on a temporary simulator and rebuilds the GIF (needs `ffmpeg`). The tour is skipped in ordinary test runs.
 
 Unit tests cover volume, timestamps, progression, snapshots, adherence, moving average, export, and in-progress recovery. UI tests walk the core strength flow with `--uitesting`.

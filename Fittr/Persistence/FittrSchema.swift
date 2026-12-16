@@ -125,6 +125,12 @@ enum LaunchArguments {
         ProcessInfo.processInfo.arguments.contains("--uitesting")
     }
 
+    /// Fills the in-memory UI-testing store with invented history, for the
+    /// recorded walkthrough.
+    static var demoData: Bool {
+        isUITesting && ProcessInfo.processInfo.arguments.contains("--demo-data")
+    }
+
     static var resetStore: Bool {
         ProcessInfo.processInfo.arguments.contains("--reset-store")
     }
